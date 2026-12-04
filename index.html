@@ -1,0 +1,2968 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>白宝的deepseek</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --text-color: #333333;
+            --sidebar-bg: #f7f7f8;
+            --sidebar-hover: #ececec;
+            --border-color: #e5e5e5;
+            --user-msg-bg: #e3f2fd;
+            --ai-msg-bg: #f9f9f9;
+            --primary-color: #1a73e8;
+            --modal-bg: rgba(0,0,0,0.5);
+            --toolbar-bg: rgba(0,0,0,0.04);
+            --warn-bg: #fff3cd;
+            --warn-text: #856404;
+            --input-border: #4a90e2;
+            --menu-bg: #ffffff;
+            --menu-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        [data-theme="dark"] {
+            --bg-color: #1e1e1e;
+            --text-color: #e0e0e0;
+            --sidebar-bg: #171717;
+            --sidebar-hover: #2a2a2a;
+            --border-color: #333333;
+            --user-msg-bg: #1e3a5f;
+            --ai-msg-bg: #2a2a2a;
+            --primary-color: #8ab4f8;
+            --toolbar-bg: rgba(255,255,255,0.08);
+            --warn-bg: #3e3118;
+            --warn-text: #ffc107;
+            --input-border: #5c9ce6;
+            --menu-bg: #2a2a2a;
+            --menu-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        body { display: flex; height: 100vh; overflow: hidden; background: var(--bg-color); color: var(--text-color); transition: background 0.3s, color 0.3s; flex-direction: column; }
+        
+        #permission-banner { display: none; background: var(--warn-bg); color: var(--warn-text); padding: 10px 20px; text-align: center; font-size: 14px; font-weight: bold; border-bottom: 1px solid var(--border-color); z-index: 999; }
+        #permission-banner button { margin-left: 15px; padding: 5px 15px; border: none; border-radius: 4px; background: var(--warn-text); color: var(--bg-color); cursor: pointer; font-weight: bold;}
+        
+        #app-container { display: flex; flex-grow: 1; overflow: hidden; height: 100%; position: relative; }
+
+        #sidebar { width: 260px; min-width: 260px; flex-shrink: 0; background: var(--sidebar-bg); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; transition: width 0.3s, min-width 0.3s, transform 0.3s; overflow: hidden; position: relative;}
+        #sidebar.collapsed { width: 0; min-width: 0; border: none; transform: translateX(-100%); }
+        
+        #btn-expand-sidebar { display: none; position: absolute; left: 0; top: 15px; z-index: 100; background: var(--sidebar-bg); border: 1px solid var(--border-color); border-left: none; border-radius: 0 6px 6px 0; padding: 8px 4px; cursor: pointer; color: var(--text-color); box-shadow: 2px 0 5px rgba(0,0,0,0.1);}
+        #btn-expand-sidebar.show { display: block; }
+
+        .sidebar-header { padding: 15px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--border-color); }
+        .btn-new-chat { width: 100%; padding: 10px; border-radius: 8px; background: var(--primary-color); color: #fff; border: none; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; font-weight: bold;}
+        .btn-new-chat:hover { opacity: 0.9; }
+        
+        .search-box { width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); cursor: pointer; margin-top: 10px;}
+        .search-box:hover { border-color: var(--primary-color); }
+
+        .session-list { flex-grow: 1; overflow-y: auto; padding: 10px; }
+        .time-group { font-size: 12px; color: #888; margin: 15px 0 5px 10px; font-weight: bold;}
+        .time-group:first-child { margin-top: 0; }
+        
+        .session-item { padding: 10px; margin-bottom: 2px; border-radius: 6px; cursor: pointer; font-size: 14px; display: flex; align-items: center; gap: 10px; position: relative; color: #aaa; }
+        .session-item:hover { background: var(--sidebar-hover); color: var(--text-color); }
+        .session-item.active { background: var(--sidebar-hover); font-weight: bold; border-left: 3px solid var(--primary-color); color: var(--text-color);}
+        .session-title { flex-grow: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+        
+        .btn-more { opacity: 0; background: none; border: none; color: inherit; cursor: pointer; font-size: 16px; padding: 0 5px; border-radius: 4px;}
+        .session-item:hover .btn-more { opacity: 1; }
+        .btn-more:hover { background: var(--border-color); }
+        
+        .dropdown-menu { position: absolute; right: 10px; top: 35px; background: var(--menu-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: var(--menu-shadow); z-index: 100; min-width: 120px; display: none; flex-direction: column; padding: 5px; }
+        .dropdown-menu.show { display: flex; }
+        .dropdown-item { padding: 8px 12px; font-size: 13px; cursor: pointer; border-radius: 4px; display: flex; align-items: center; gap: 8px;}
+        .dropdown-item:hover { background: var(--sidebar-hover); }
+        .dropdown-item.danger { color: #ff5555; }
+        
+        .sidebar-footer { padding: 15px; border-top: 1px solid var(--border-color); }
+        
+        #main { flex-grow: 1; display: flex; flex-direction: column; position: relative; min-width: 0; }
+        .chat-header { padding: 15px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; height: 60px; }
+        .chat-messages { flex-grow: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+        
+        .message-wrapper { display: flex; flex-direction: column; max-width: 85%; margin-bottom: 10px;}
+        .message-wrapper.user { align-self: flex-end; align-items: flex-end; }
+        .message-wrapper.assistant { align-self: flex-start; align-items: flex-start; }
+        
+        .message { padding: 12px 16px; border-radius: 8px; line-height: 1.6; font-size: 14px; word-wrap: break-word; width: 100%;}
+        .message.user { background: var(--user-msg-bg); }
+        .message.assistant { background: var(--ai-msg-bg); border: 1px solid var(--border-color); }
+        
+        .msg-images { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .msg-thumbnail { width: 100px; height: 100px; object-fit: cover; border-radius: 6px; cursor: zoom-in; border: 1px solid var(--border-color); transition: transform 0.2s; }
+        .msg-thumbnail:hover { transform: scale(1.05); }
+        .msg-attachment { font-size: 12px; color: var(--primary-color); background: var(--toolbar-bg); padding: 4px 8px; border-radius: 4px; }
+
+        .message .think { font-size: 12px; color: #888; border-left: 3px solid #888; padding-left: 10px; margin-bottom: 12px; font-style: italic; white-space: pre-wrap; background: rgba(0,0,0,0.02); border-radius: 0 4px 4px 0; padding: 8px;}
+
+        .msg-bottom-area { display: flex; align-items: center; margin-top: 6px; min-height: 30px; width: 100%; justify-content: space-between;}
+        
+        .branch-switcher { display: flex; align-items: center; gap: 5px; background: var(--toolbar-bg); border: 1px solid var(--border-color); border-radius: 20px; padding: 2px 10px; font-size: 12px; opacity: 1 !important; }
+        .branch-btn { cursor: pointer; user-select: none; padding: 0 5px; font-weight: bold; color: var(--text-color);}
+        .branch-btn.disabled { opacity: 0.3; cursor: not-allowed; }
+        
+        .msg-toolbar { display: flex; gap: 10px; font-size: 12px; color: #888; opacity: 0; transition: opacity 0.2s; align-items: center;}
+        .message-wrapper:hover .msg-toolbar { opacity: 1; }
+        .toolbar-btn { cursor: pointer; background: none; border: none; color: #888; padding: 2px 6px; border-radius: 4px; display: flex; align-items: center; gap: 4px;}
+        .toolbar-btn:hover { background: var(--toolbar-bg); color: var(--text-color); }
+        
+        .input-wrapper { padding: 15px 20px; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 10px; }
+        
+        .input-tools { display: flex; gap: 10px; margin-bottom: -5px;}
+        .tool-toggle { display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 15px; border: 1px solid var(--border-color); background: transparent; color: #888; cursor: pointer; font-size: 13px; transition: all 0.2s;}
+        .tool-toggle.active { background: rgba(26,115,232,0.1); color: var(--primary-color); border-color: var(--primary-color); }
+        
+        .edit-indicator { display: none; color: #ff9800; font-size: 13px; font-weight: bold; margin-bottom: -5px;}
+        
+        .input-box { display: flex; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-color); overflow: hidden; align-items: flex-end; padding: 5px; transition: border-color 0.2s;}
+        .input-box:focus-within { border-color: var(--input-border); box-shadow: 0 0 0 1px var(--input-border); }
+        
+        .input-area { flex-grow: 1; padding: 10px; border: none; background: transparent; color: var(--text-color); resize: none; height: 50px; font-size: 14px; outline: none; }
+        
+        .input-actions { display: flex; align-items: center; gap: 10px; padding: 5px;}
+        .btn-attach { background: none; border: none; cursor: pointer; font-size: 18px; color: #888; padding: 5px;}
+        .btn-attach:hover { color: var(--text-color); }
+        
+        .btn-send { padding: 8px 20px; background: var(--primary-color); color: #fff; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .btn-send:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-cancel { display: none; padding: 8px 20px; background: transparent; color: var(--text-color); border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; }
+        
+        .attachment-preview { display: none; gap: 10px; flex-wrap: wrap; padding-bottom: 10px;}
+        .attachment-item { position: relative; width: 60px; height: 60px; border-radius: 4px; border: 1px solid var(--border-color);}
+        .attachment-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px;}
+        .attachment-item .remove-btn { position: absolute; top: -5px; right: -5px; background: red; color: white; border: none; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center;}
+
+        #turn-jump-panel { position: absolute; right: 20px; top: 60px; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; display: none; max-height: 400px; overflow-y: auto; z-index: 100; box-shadow: 0 4px 15px rgba(0,0,0,0.2); width: 300px; }
+        #turn-jump-panel.show { display: block; }
+        .turn-item { padding: 8px; cursor: pointer; font-size: 13px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border-color);}
+        .turn-item:hover { background: var(--sidebar-hover); }
+
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--modal-bg); display: none; justify-content: center; align-items: flex-start; padding-top: 10vh; z-index: 1000; }
+        .modal.show { display: flex; }
+        .modal-content { background: var(--bg-color); border-radius: 12px; width: 700px; max-width: 90%; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); max-height: 80vh; }
+        .modal-header { padding: 15px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
+        .modal-body { padding: 20px; display: flex; flex-direction: column; overflow-y: auto; }
+        
+        .settings-body { display: flex; gap: 20px; min-height: 300px; padding: 0; }
+        .modal-sidebar { width: 140px; display: flex; flex-direction: column; gap: 5px; padding: 20px 0 20px 20px; border-right: 1px solid var(--border-color);}
+        .modal-sidebar button { padding: 10px; text-align: left; background: none; border: none; cursor: pointer; border-radius: 6px; color: var(--text-color); font-size: 14px;}
+        .modal-sidebar button.active { background: var(--sidebar-hover); font-weight: bold; }
+        .modal-tab { flex-grow: 1; display: none; padding: 20px;}
+        .modal-tab.active { display: block; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: bold;}
+        .form-group input[type="text"], .form-group input[type="password"] { width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--sidebar-bg); color: var(--text-color); }
+        .theme-btns { display: flex; gap: 10px; }
+        .theme-btn { flex: 1; padding: 15px; border: 1px solid var(--border-color); border-radius: 6px; text-align: center; cursor: pointer; background: var(--sidebar-bg); color: var(--text-color); font-size: 14px;}
+        .theme-btn.active { border-color: var(--primary-color); color: var(--primary-color); font-weight: bold;}
+
+        #search-modal .modal-content { width: 800px; padding: 0; }
+        .search-header { display: flex; align-items: center; padding: 15px 20px; border-bottom: 1px solid var(--border-color); gap: 10px; }
+        .search-header input { flex-grow: 1; border: none; background: none; font-size: 18px; color: var(--text-color); outline: none; }
+        .search-tabs { display: flex; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--border-color); background: var(--sidebar-bg); }
+        .search-tab { padding: 6px 12px; cursor: pointer; border-radius: 20px; font-size: 13px; color: #888;}
+        .search-tab.active { background: var(--primary-color); color: #fff; font-weight: bold;}
+        .search-results { overflow-y: auto; max-height: 50vh; padding: 10px; }
+        .search-result-item { padding: 15px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid var(--border-color); }
+        .search-result-item:hover { background: var(--sidebar-hover); }
+        .search-result-title { font-weight: bold; font-size: 14px; margin-bottom: 5px; display: flex; justify-content: space-between;}
+        .search-result-snippet { font-size: 13px; color: #888; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .highlight { color: var(--primary-color); font-weight: bold; background: rgba(26,115,232,0.1); padding: 0 2px; border-radius: 2px;}
+        .search-result-session { font-size: 12px; font-weight: bold; color: var(--primary-color); padding: 12px 6px 2px; border-top: 1px solid var(--border-color); margin-top: 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px;}
+        .search-result-session:first-child { border-top: none; margin-top: 0; }
+        .search-date { color: #999; font-size: 11px; font-weight: normal; white-space: nowrap;}
+        .search-sources { margin-top: 8px; font-size: 12px; }
+        .search-sources summary { cursor: pointer; color: var(--primary-color); }
+        .search-sources ol { margin: 6px 0 0 0; padding-left: 20px; }
+        .search-sources li { margin-bottom: 4px; color: #777; }
+        .search-sources a { color: var(--primary-color); text-decoration: none; }
+        .search-sources a:hover { text-decoration: underline; }
+
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 14px; z-index: 9999; display: none; }
+        #loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg-color); opacity: 0.9; display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 9999; font-size: 18px; font-weight: bold;}
+
+        /* ===== 修复补丁：输入区禁用态 / 模型选择 / 推理等级 ===== */
+        .input-area:disabled { opacity: 0.55; cursor: not-allowed; }
+        .btn-attach:disabled { opacity: 0.4; cursor: not-allowed; }
+        .input-tools { flex-wrap: wrap; align-items: center; }
+        .model-select { max-width: 200px; padding: 4px 8px; border-radius: 15px; border: 1px solid var(--border-color); background: var(--sidebar-bg); color: var(--text-color); font-size: 12px; cursor: pointer; outline: none; }
+        .model-select:disabled { opacity: 0.5; cursor: not-allowed; }
+        .model-refresh { background: none; border: 1px solid var(--border-color); border-radius: 15px; padding: 2px 8px; font-size: 12px; cursor: pointer; color: #888; }
+        .model-refresh:hover { color: var(--text-color); }
+        .msg-lost { color: #c62828; font-size: 13px; }
+
+
+        /* ===== 主题化补丁：设置按钮 / 收起按钮 / 滚动条 / 附件库 ===== */
+        :root { color-scheme: light; }
+        [data-theme="dark"] { color-scheme: dark; }
+        .btn-icon {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-color);
+            border-radius: 6px;
+            padding: 5px 8px;
+            cursor: pointer;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+        .btn-icon:hover { background: var(--sidebar-hover); }
+        .btn-icon:disabled { opacity: 0.5; cursor: not-allowed; }
+        /* 滚动条跟随主题，避免深色主题下出现白条 */
+        * { scrollbar-width: thin; scrollbar-color: var(--border-color) transparent; }
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 6px;
+            border: 2px solid transparent;
+            background-clip: padding-box;
+        }
+        ::-webkit-scrollbar-thumb:hover { background: #888; background-clip: padding-box; }
+        ::-webkit-scrollbar-corner { background: transparent; }
+
+        /* 工具行里的「附件库」按钮 */
+        .tool-toggle.tool-library { color: var(--primary-color); border-color: var(--primary-color); }
+
+        /* 输入框附件预览（图片缩略图 / 其他附件文件名） */
+        .attachment-item { overflow: visible; display: flex; align-items: center; justify-content: center; background: var(--toolbar-bg); }
+        .attachment-item img { pointer-events: auto; }
+        .attachment-item.file-item {
+            width: auto;
+            min-width: 90px;
+            max-width: 190px;
+            height: 60px;
+            padding: 6px 24px 6px 8px;
+            font-size: 12px;
+            color: var(--text-color);
+            line-height: 1.3;
+            word-break: break-all;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .attachment-item .file-chip { display: flex; align-items: center; gap: 6px; width: 100%; overflow: hidden; }
+        .attachment-item .file-chip .file-name { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .attachment-item:hover { border-color: var(--primary-color); }
+
+        /* 通用右键菜单 */
+        #ctx-menu {
+            position: fixed;
+            z-index: 100002;
+            display: none;
+            min-width: 160px;
+            background: var(--menu-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: var(--menu-shadow);
+            padding: 5px;
+        }
+        #ctx-menu.show { display: block; }
+        #ctx-menu .ctx-item {
+            padding: 8px 12px;
+            font-size: 13px;
+            cursor: pointer;
+            border-radius: 4px;
+            color: var(--text-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+        #ctx-menu .ctx-item:hover { background: var(--sidebar-hover); }
+
+        /* 附件库 */
+        #library-modal .modal-content { width: 920px; max-height: 88vh; }
+        .lib-toolbar {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            padding: 10px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 12px;
+            color: #888;
+        }
+        .lib-tabbar { display: flex; gap: 8px; padding: 12px 20px 0; }
+        .lib-tab {
+            padding: 6px 14px;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            background: none;
+            color: var(--text-color);
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .lib-tab.active { background: var(--primary-color); color: #fff; border-color: var(--primary-color); font-weight: bold; }
+        .lib-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 12px;
+            padding: 18px 20px;
+            min-height: 220px;
+            max-height: 52vh;
+            overflow-y: auto;
+            align-content: start;
+        }
+        .lib-thumb {
+            position: relative;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+            background: var(--sidebar-bg);
+            cursor: pointer;
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .lib-thumb:hover { border-color: var(--primary-color); }
+        .lib-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .lib-thumb .lib-name {
+            position: absolute;
+            left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.55);
+            color: #fff;
+            font-size: 11px;
+            padding: 3px 6px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .lib-file {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--sidebar-bg);
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--text-color);
+            word-break: break-all;
+            min-height: 76px;
+            line-height: 1.4;
+        }
+        .lib-file:hover { border-color: var(--primary-color); }
+        .lib-file .lib-file-icon { font-size: 18px; }
+        .lib-file .lib-file-meta { color: #888; font-size: 11px; margin-top: 4px; }
+        .lib-empty { padding: 50px 20px; text-align: center; color: #888; grid-column: 1 / -1; font-size: 13px; line-height: 1.8; }
+        .lib-pager { display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 20px 18px; font-size: 13px; color: #888; }
+        .lib-pager button { padding: 4px 12px; border-radius: 14px; border: 1px solid var(--border-color); background: none; color: var(--text-color); cursor: pointer; font-size: 12px; }
+        .lib-pager button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* 文件内容查看 */
+        #file-view-modal .modal-content { width: 820px; }
+        #file-view-body {
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            max-height: 58vh;
+            overflow: auto;
+            background: var(--toolbar-bg);
+            padding: 12px;
+            border-radius: 8px;
+            color: var(--text-color);
+        }
+
+        /* 作者介绍 */
+        #author-modal .modal-content { width: 520px; }
+        .author-card { font-size: 15px; line-height: 2; }
+        .author-card a { color: var(--primary-color); word-break: break-all; }
+    </style>
+</head>
+<body data-theme="light">
+
+    <div id="permission-banner">
+        ⚠️ 浏览器安全限制：需要重新确认文件夹权限才能读取/保存。
+        <button onclick="restoreDirectoryManual()">点击恢复访问</button>
+    </div>
+
+    <div id="app-container">
+        <button id="btn-expand-sidebar" onclick="toggleSidebar()">▶</button>
+
+        <div id="sidebar">
+            <div class="sidebar-header">
+                <button class="btn-new-chat" onclick="startNewChat()">➕ 开启新对话</button>
+            </div>
+            <div style="padding: 0 15px 10px;">
+                <input type="text" class="search-box" id="btn-open-search" placeholder="🔍 搜索对话内容..." readonly>
+            </div>
+            
+            <div class="session-list" id="session-list"></div>
+            
+            <div class="sidebar-footer" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+                    <button class="btn-icon" id="btn-settings" style="display: flex; align-items: center; gap: 5px; font-size: 14px; padding: 5px 10px;">
+                        ⚙️ 设置
+                    </button>
+                    <button class="btn-icon" id="btn-author" title="关于作者：白宝" style="display: flex; align-items: center; gap: 5px; font-size: 14px; padding: 5px 10px;">
+                        👤 作者
+                    </button>
+                </div>
+                <button class="btn-icon" id="btn-toggle-sidebar" title="收起侧边栏">◀</button>
+            </div>
+        </div>
+
+        <div id="main">
+            <div class="chat-header">
+                <h3 id="chat-title" style="font-size: 16px;">请先加载 chat 文件夹</h3>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn-icon" id="btn-load-dir" title="重新选择 chat 文件夹" style="border: 1px solid var(--border-color); padding: 5px 10px; border-radius: 6px;">📂 数据目录</button>
+                    <button class="btn-icon" id="btn-turn-jump" title="轮次导航" style="font-size: 14px; border: 1px solid var(--border-color); padding: 5px 10px; border-radius: 6px;">🔢 轮次导航</button>
+                </div>
+            </div>
+            
+            <div id="turn-jump-panel"></div>
+
+            <div class="chat-messages" id="chat-messages">
+                <div style="text-align: center; color: #888; margin-top: 50px;">
+                    请点击右上角 📂 加载你的 chat 文件夹
+                </div>
+            </div>
+            
+            <div class="input-wrapper">
+                <div class="input-tools">
+                    <select class="model-select" id="model-select" title="选择模型（自动扫描 API 可用模型）"></select>
+                    <button class="model-refresh" id="btn-refresh-models" title="重新扫描 API 可用模型">🔄 扫描模型</button>
+                    <select class="model-select" id="reasoning-select" title="推理等级：关闭时不发送思考参数；模型不支持该参数会自动去掉重试">
+                        <option value="none">推理等级：关闭</option>
+                        <option value="low">推理等级：低</option>
+                        <option value="medium" selected>推理等级：中</option>
+                        <option value="high">推理等级：高</option>
+                    </select>
+                    <button class="tool-toggle" id="btn-web-search" onclick="toggleTool('search')" title="开启后先用搜索引擎检索，再把结果交给模型作答">🌐 联网搜索</button>
+                    <button class="tool-toggle tool-library" id="btn-library" title="附件库就是快捷添加附件的玩意，非常简便，还可以像QQ的添加表情包一样右键会话中的图片或其他附件快捷添加到附件库attachmentLibrary，也许第一个在api端搞这种东西的就是白宝我！">📚 附件库</button>
+                </div>
+                
+                <div class="edit-indicator" id="edit-indicator">正在修改历史消息 (发送将创建新分支) <button onclick="cancelEdit()" style="margin-left:10px; background:none; border:none; color:var(--primary-color); cursor:pointer; text-decoration:underline;">取消</button></div>
+                <div class="attachment-preview" id="attachment-preview"></div>
+                
+                <div class="input-box">
+                    <textarea id="user-input" class="input-area" placeholder="请先在左侧选择或新建一个对话" disabled></textarea>
+                    <div class="input-actions">
+                        <button class="btn-attach" id="btn-attach" title="图片附件（默认）：打开附件库的图片列表，单击缩略图即可加到输入框" disabled>🖼️</button>
+                        <button class="btn-attach" id="btn-attach-file" title="其他附件：打开附件库的附件列表，单击文件名即可加到输入框" disabled>📄</button>
+                        <input type="file" id="file-input" multiple accept="image/*" style="display: none;">
+                        <input type="file" id="file-input-any" multiple style="display: none;">
+                        <button class="btn-cancel" id="btn-cancel">取消</button>
+                        <button class="btn-send" id="btn-send" disabled>发送</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="search-modal">
+        <div class="modal-content">
+            <div class="search-header">
+                <span>🔍</span>
+                <input type="text" id="global-search-input" placeholder="搜索对话内容...">
+                <button class="btn-icon" onclick="document.getElementById('search-modal').classList.remove('show')">✕</button>
+            </div>
+            <div class="search-tabs">
+                <div class="search-tab active" onclick="switchSearchTab('current', event)">搜索当前会话</div>
+                <div class="search-tab" onclick="switchSearchTab('all', event)">搜索所有会话</div>
+            </div>
+            <div class="search-results" id="search-results">
+                <div style="text-align: center; color: #888; padding: 20px;">输入关键词开始搜索</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="settings-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>系统设置</h3>
+                <button class="btn-icon" onclick="document.getElementById('settings-modal').classList.remove('show')">✕</button>
+            </div>
+            <div class="modal-body settings-body">
+                <div class="modal-sidebar">
+                    <button class="active" onclick="switchTab('general', event)">通用设置</button>
+                    <button onclick="switchTab('search', event)">联网搜索</button>
+                    <button onclick="switchTab('data', event)">数据管理</button>
+                </div>
+                <div style="flex-grow: 1;">
+                    <div class="modal-tab active" id="tab-general">
+                        <div class="form-group">
+                            <label>DeepSeek API Key</label>
+                            <input type="password" id="api-key-input" placeholder="sk-...">
+                            <small style="color: #888; font-size: 12px;">仅保存在本地浏览器中</small>
+                        </div>
+                        <div class="form-group">
+                            <label>主题</label>
+                            <div class="theme-btns">
+                                <div class="theme-btn" onclick="setTheme('light', event)">☀️ 浅色</div>
+                                <div class="theme-btn" onclick="setTheme('dark', event)">🌙 深色</div>
+                                <div class="theme-btn" onclick="setTheme('system', event)">🖥️ 跟随系统</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-tab" id="tab-search">
+                        <div class="form-group">
+                            <label>搜索来源</label>
+                            <select id="search-provider-select" style="width:100%; padding:8px; border-radius:6px; border:1px solid var(--border-color); background:transparent; color:inherit;">
+                                <option value="auto">免密钥：DuckDuckGo → 百度 → 维基百科（自动退让）</option>
+                                <option value="baidu">百度（免密钥，走代理）</option>
+                                <option value="brave">Brave Search（需 Key）</option>
+                                <option value="tavily">Tavily（需 Key）</option>
+                                <option value="serper">Serper / Google（需 Key）</option>
+                            </select>
+                            <small style="color:#888; font-size:12px;">免密钥来源通过公共 CORS 代理抓取，偶尔会失败；失败时会提示原因，不影响正常对话。</small>
+                        </div>
+                        <div class="form-group">
+                            <label>搜索 API Key</label>
+                            <input type="password" id="search-key-input" placeholder="选免密钥来源时留空">
+                            <small style="color:#888; font-size:12px;">同样只保存在本地浏览器中</small>
+                        </div>
+                        <div class="form-group">
+                            <button class="theme-btn" style="width:100%;" onclick="testWebSearch()">测试一次搜索</button>
+                        </div>
+                    </div>
+                    <div class="modal-tab" id="tab-data">
+                        <div class="form-group">
+                            <label>导入数据目录</label>
+                            <button class="theme-btn" style="width: 100%;" onclick="pickDirectory()">选择本地 chat 文件夹</button>
+                        </div>
+                        <div class="form-group">
+                            <label>导出当前对话 (包含图片 ZIP)</label>
+                            <button class="theme-btn" style="width: 100%;" onclick="exportSingleSession()">导出当前对话</button>
+                        </div>
+                        <div class="form-group">
+                            <label>导出所有数据 (全量 ZIP)</label>
+                            <button class="theme-btn" style="width: 100%;" onclick="exportAllSessions()">导出所有对话和图片</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="modal" id="library-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>📚 附件库</h3>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <button class="btn-icon" id="btn-lib-pick" title="选择 attachmentLibrary 文件夹（只需选一次，之后会自动记住）">📂 选择文件夹</button>
+                    <button class="btn-icon" id="btn-lib-import" title="从电脑导入文件到附件库">⬆️ 导入</button>
+                    <button class="btn-icon" id="btn-lib-refresh" title="刷新附件库">🔄 刷新</button>
+                    <button class="btn-icon" onclick="closeLibrary()">✕</button>
+                </div>
+            </div>
+            <div class="lib-toolbar"><span id="lib-path">选中 attachmentLibrary 文件夹</span></div>
+            <div class="lib-tabbar">
+                <button class="lib-tab active" data-libtab="image" onclick="switchLibraryTab('image')">🖼️ 图片（image）</button>
+                <button class="lib-tab" data-libtab="file" onclick="switchLibraryTab('file')">📄 其他附件（Attachment）</button>
+            </div>
+            <div class="lib-grid" id="lib-grid"></div>
+            <div class="lib-pager" id="lib-pager"></div>
+            <input type="file" id="lib-import-input" multiple style="display:none;">
+        </div>
+    </div>
+
+    <div class="modal" id="file-view-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="file-view-title">文件内容</h3>
+                <button class="btn-icon" onclick="document.getElementById('file-view-modal').classList.remove('show')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div id="file-view-body"></div>
+                <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                    <button class="theme-btn" id="file-view-download" style="flex:0 0 auto; padding:8px 18px;">⬇️ 下载</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="author-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>关于作者</h3>
+                <button class="btn-icon" onclick="document.getElementById('author-modal').classList.remove('show')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="author-card">
+                    <p>嗨！我是白宝！一个可爱的小正太:3</p>
+                    <p>这是我的 B 站主页：<a href="https://space.bilibili.com/1302843960?spm_id_from=333.1007.0.0" target="_blank" rel="noopener">https://space.bilibili.com/1302843960</a></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ctx-menu"></div>
+
+    <div id="image-lightbox" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:99999; justify-content:center; align-items:center; cursor:zoom-out;" onclick="this.style.display='none'">
+        <img id="lightbox-img" style="max-width:90%; max-height:90%; object-fit:contain; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <div id="loading-overlay">
+        <div>⏳ 正在处理，请稍候...</div>
+    </div>
+
+<script>
+    let rootDirHandle = null; 
+    let targetDirHandle = null; 
+    let sessionFiles = {}; 
+    let sessions = []; 
+    let currentSession = null; 
+    let messagesTree = {}; 
+    let currentBranch = []; 
+    let isGenerating = false;
+    
+    let editingMsgId = null; 
+    let pendingAttachments = []; 
+    
+    let useThink = false;
+    let useSearch = false;
+
+    let currentSearchMode = 'current';
+
+    // 模型 / 推理等级（bug3、bug4）：模型列表由 API 自动扫描，选择结果持久化
+    let availableModels = [];
+    let selectedModel = localStorage.getItem('selectedModel') || '';
+    let reasoningEffort = localStorage.getItem('reasoningEffort') || 'medium';
+
+    const DB_NAME = 'BaiBaoDeepSeekDB';
+    const STORE_NAME = 'handles';
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadSettings();
+        setupEventListeners();
+        initModelSelect();      // 初始化模型下拉：先用缓存，再后台向 API 扫描
+        setComposerEnabled(false); // bug1：没有选中会话时，输入区一律禁用
+        
+        const cached = localStorage.getItem('cached_sessions');
+        if (cached) {
+            try {
+                sessions = JSON.parse(cached);
+                renderSessionList();
+            } catch(e) {}
+        }
+        restoreDirectory(); 
+        restoreLibraryDir(); // 附件库文件夹句柄（选了才会记，不弹窗）
+    });
+
+    function toggleSidebar() {
+        const sidebar = document.getElementById('sidebar');
+        const expandBtn = document.getElementById('btn-expand-sidebar');
+        
+        if (sidebar.classList.contains('collapsed')) {
+            sidebar.classList.remove('collapsed');
+            expandBtn.classList.remove('show');
+        } else {
+            sidebar.classList.add('collapsed');
+            expandBtn.classList.add('show');
+        }
+    }
+
+    function toggleTool(tool) {
+        // 「深度思考」按钮已移除：思考能力由所选模型 + 推理等级决定
+        if (tool === 'search') {
+            useSearch = !useSearch;
+            const btn = document.getElementById('btn-web-search');
+            if (btn) btn.classList.toggle('active', useSearch);
+            if (useSearch) {
+                showToast('已开启联网搜索（来源：' + providerLabel() + '）');
+            } else {
+                showToast('已关闭联网搜索');
+            }
+        }
+    }
+
+    async function startNewChat() {
+        if (!targetDirHandle) {
+            showToast('请先加载数据文件夹！');
+            return;
+        }
+        if (currentSession && currentSession.messages.length === 0) {
+            showToast('当前已经是新对话了');
+            return;
+        }
+
+        const newId = Date.now().toString();
+        const newSessionData = {
+            id: newId,
+            title: "新对话",
+            messages: [],
+            inserted_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            current_message_id: null
+        };
+
+        try {
+            const newFileHandle = await targetDirHandle.getFileHandle(`${newId}.json`, { create: true });
+            const writable = await newFileHandle.createWritable();
+            await writable.write(JSON.stringify(newSessionData, null, 2));
+            await writable.close();
+
+            sessionFiles[newId] = newFileHandle;
+            sessions.unshift({
+                id: newId,
+                title: "新对话",
+                updatedAt: Date.now(),
+                pinned: false
+            });
+            localStorage.setItem('cached_sessions', JSON.stringify(sessions));
+            
+            await loadSession(newId);
+            cancelEdit();
+        } catch (e) {
+            console.error(e);
+            showToast('创建新对话失败，请检查文件夹权限');
+        }
+    }
+
+    function openDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, 1);
+            request.onupgradeneeded = e => e.target.result.createObjectStore(STORE_NAME);
+            request.onsuccess = e => resolve(e.target.result);
+            request.onerror = reject;
+        });
+    }
+
+    async function getDirHandle() {
+        const db = await openDB();
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        return new Promise(resolve => {
+            const req = tx.objectStore(STORE_NAME).get('rootDir');
+            req.onsuccess = () => resolve(req.result);
+        });
+    }
+
+    async function saveDirHandle(handle) {
+        const db = await openDB();
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(handle, 'rootDir');
+    }
+
+    async function restoreDirectory() {
+        try {
+            const handle = await getDirHandle();
+            if (!handle) return;
+
+            const permission = await handle.queryPermission({ mode: 'readwrite' });
+            if (permission === 'granted') {
+                await processDirectory(handle);
+            } else {
+                document.getElementById('permission-banner').style.display = 'block';
+            }
+        } catch (e) {
+            console.log('恢复目录失败', e);
+        }
+    }
+
+    async function restoreDirectoryManual() {
+        try {
+            const handle = await getDirHandle();
+            if (!handle) return;
+            
+            const permission = await handle.requestPermission({ mode: 'readwrite' });
+            if (permission === 'granted') {
+                document.getElementById('permission-banner').style.display = 'none';
+                await processDirectory(handle);
+            } else {
+                showToast('你拒绝了权限，将无法加载和保存数据');
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    async function pickDirectory() {
+        try {
+            const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+            await saveDirHandle(dirHandle);
+            await processDirectory(dirHandle);
+            document.getElementById('settings-modal').classList.remove('show');
+            document.getElementById('permission-banner').style.display = 'none';
+        } catch (err) { 
+            if (err.name !== 'AbortError') showToast('选择目录失败'); 
+        }
+    }
+
+    async function processDirectory(dirHandle) {
+        showLoading('正在扫描目录及文件索引...');
+        rootDirHandle = dirHandle;
+        sessionFiles = {};
+        
+        try {
+            let targetDir = dirHandle;
+            for await (const entry of dirHandle.values()) {
+                if (entry.kind === 'directory' && entry.name === 'chat_sessions') {
+                    targetDir = entry; break;
+                }
+            }
+            targetDirHandle = targetDir;
+
+            let pinnedIds = JSON.parse(localStorage.getItem('pinned_sessions') || '[]');
+            let newSessions = [];
+
+            for await (const entry of targetDir.values()) {
+                if (entry.kind === 'file' && entry.name.endsWith('.json') && entry.name !== 'chat_session_index.json') {
+                    const sessionId = entry.name.replace('.json', '');
+                    sessionFiles[sessionId] = entry;
+                    
+                    const file = await entry.getFile();
+                    const textChunk = await file.slice(0, 2000).text(); 
+                    let title = "未命名";
+                    let updatedAt = file.lastModified;
+
+                    const titleMatch = textChunk.match(/"title"\s*:\s*"([^"]+)"/);
+                    if (titleMatch) title = titleMatch[1];
+                    
+                    const updateMatch = textChunk.match(/"updated_at"\s*:\s*"([^"]+)"/);
+                    if (updateMatch) updatedAt = new Date(updateMatch[1]).getTime();
+
+                    newSessions.push({ 
+                        id: sessionId, 
+                        title: title, 
+                        updatedAt: updatedAt,
+                        pinned: pinnedIds.includes(sessionId)
+                    });
+                }
+            }
+
+            sessions = newSessions;
+            localStorage.setItem('cached_sessions', JSON.stringify(sessions));
+            
+            renderSessionList();
+            if(!currentSession) {
+                document.getElementById('chat-title').innerText = "选择一个对话开始";
+                document.getElementById('chat-messages').innerHTML = '<div style="text-align:center; color:#888;">数据已就绪，请从左侧选择</div>';
+            }
+            setComposerEnabled(!!currentSession); // bug1
+        } catch (e) {
+            console.error(e);
+            showToast('扫描目录失败');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function loadSession(sessionId) {
+        if (!sessionFiles[sessionId]) {
+            showToast('请先点击顶部横幅恢复文件夹访问权限');
+            return;
+        }
+        showLoading('正在加载，请稍候...'); 
+
+        try {
+            const file = await sessionFiles[sessionId].getFile();
+            const text = await file.text();
+            const data = JSON.parse(text);
+            
+            currentSession = {
+                id: sessionId,
+                title: data.title || "未命名",
+                messages: data.messages || [],
+                current_message_id: data.current_message_id
+            };
+            
+            document.getElementById('chat-title').innerText = currentSession.title;
+            renderSessionList();
+
+            buildMessageTree();
+            findCurrentBranch();
+            renderMessages();
+            cancelEdit(); 
+            setComposerEnabled(true); // bug1：会话已选中，输入区可用
+            
+        } catch (err) {
+            console.error(err);
+            showToast('加载会话失败');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    function buildMessageTree() {
+        messagesTree = {};
+        currentSession.messages.forEach(msg => {
+            messagesTree[msg.id] = msg;
+        });
+    }
+
+    function getSiblings(msgId) {
+        const msg = messagesTree[msgId];
+        if (!msg) return [];
+        return currentSession.messages.filter(m => m.parent_id === msg.parent_id);
+    }
+
+    function findCurrentBranch(targetMsgId = null) {
+        currentBranch = [];
+        let currId = targetMsgId || currentSession.current_message_id;
+        
+        if (!currId) {
+            currId = currentSession.messages[currentSession.messages.length - 1]?.id;
+        }
+        
+        let curr = messagesTree[currId];
+        while (curr) {
+            currentBranch.unshift(curr);
+            curr = curr.parent_id ? messagesTree[curr.parent_id] : null;
+        }
+    }
+
+    function switchBranch(targetMsgId) {
+        currentSession.current_message_id = targetMsgId;
+        
+        let currId = targetMsgId;
+        let children = currentSession.messages.filter(m => m.parent_id === currId);
+        while(children.length > 0) {
+            currId = children[children.length - 1].id; 
+            children = currentSession.messages.filter(m => m.parent_id === currId);
+        }
+
+        findCurrentBranch(currId);
+        renderMessages({ keepScroll: true });
+    }
+
+    function renderMessages(opts) {
+        // 切换分支时用 keepScroll:true 保持阅读位置，默认仍然滚到底部
+        const keepScroll = !!(opts && opts.keepScroll);
+        const container = document.getElementById('chat-messages');
+        const scrollTopBefore = container.scrollTop;
+        let anchor = null;
+        if (keepScroll) {
+            const boxTop = container.getBoundingClientRect().top;
+            let nearest = null, bestDist = Infinity;
+            container.querySelectorAll('.message-wrapper').forEach(w => {
+                const d = Math.abs(w.getBoundingClientRect().top - boxTop);
+                if (d < bestDist) { bestDist = d; nearest = w; }
+            });
+            if (nearest) anchor = { id: nearest.id, offset: nearest.getBoundingClientRect().top - boxTop };
+        }
+        container.innerHTML = '';
+        
+        if (currentBranch.length === 0) {
+            container.innerHTML = '<div style="text-align:center; color:#888;">暂无消息，发送一句话开始吧</div>';
+            return;
+        }
+
+        const fragment = document.createDocumentFragment();
+
+        currentBranch.forEach((msg) => {
+            const wrapper = document.createElement('div');
+            wrapper.className = `message-wrapper ${msg.role.toLowerCase()}`;
+            wrapper.id = `msg-${msg.id}`;
+
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${msg.role.toLowerCase()}`;
+
+            if (msg.fragments) {
+                msg.fragments.forEach(frag => {
+                    if (frag.type === 'THINK') {
+                        const thinkDiv = document.createElement('div');
+                        thinkDiv.className = 'think';
+                        thinkDiv.innerHTML = `<details><summary style="cursor:pointer; font-size:12px;">已深度思考 (点击展开)</summary><br>${escapeHTML(frag.content)}</details>`;
+                        msgDiv.appendChild(thinkDiv);
+                    } else if (frag.type === 'RESPONSE' || frag.type === 'REQUEST') {
+                        const textDiv = document.createElement('div');
+                        // 兼容被旧 bug 写坏的数据：ASSISTANT 的 RESPONSE 是空串时给出明确提示
+                        if (frag.type === 'RESPONSE' && msg.role === 'ASSISTANT' && !(frag.content || '').trim()) {
+                            textDiv.innerHTML = '<span class="msg-lost">⚠️ 这条回复的正文在旧版本里没有被保存下来，已无法恢复。可点下方「✏️ 修改」重新生成。</span>';
+                        } else {
+                            textDiv.innerHTML = formatMarkdown(frag.content);
+                        }
+                        msgDiv.appendChild(textDiv);
+                    } else if (frag.type === 'FILE' && frag.files) {
+                        const imgContainer = document.createElement('div');
+                        imgContainer.className = 'msg-images';
+                        frag.files.forEach(f => {
+                            if (f.is_image) {
+                                const img = document.createElement('img');
+                                img.className = 'msg-thumbnail';
+                                img.alt = "图";
+                                img.title = f.file_name || '图片';
+                                img.onclick = () => openLightbox(img.src);
+                                img.oncontextmenu = (e) => {
+                                    e.preventDefault();
+                                    showContextMenu(e.clientX, e.clientY, [
+                                        { label: '📋 复制图片', onClick: () => withMessageFile(f, b => copyBlobToClipboard(b, f.file_name)) },
+                                        { label: '⬇️ 下载', onClick: () => withMessageFile(f, b => downloadBlob(b, f.file_name || 'image.png')) },
+                                        { label: '📚 添加到附件库', onClick: () => withMessageFile(f, b => addBlobToLibrary(b, f.file_name || ('image-' + Date.now() + '.png'), 'image')) }
+                                    ]);
+                                };
+                                imgContainer.appendChild(img);
+                                if (f.base64) {
+                                    img.src = f.base64;
+                                } else {
+                                    loadImageAsync(f.export_path, img);
+                                }
+                            } else {
+                                const p = document.createElement('div');
+                                p.className = 'msg-attachment';
+                                p.innerText = `📎 ${f.file_name}`;
+                                p.title = '单击查看内容，右击可复制 / 下载 / 加入附件库';
+                                p.style.cursor = 'pointer';
+                                p.onclick = () => withMessageFile(f, b => openFileViewer(f.file_name, b), '无法读取这个文件');
+                                p.oncontextmenu = (e) => {
+                                    e.preventDefault();
+                                    showContextMenu(e.clientX, e.clientY, [
+                                        { label: '📋 复制', onClick: () => withMessageFile(f, b => copyBlobToClipboard(b, f.file_name)) },
+                                        { label: '👀 观看内容', onClick: () => withMessageFile(f, b => openFileViewer(f.file_name, b), '无法读取这个文件') },
+                                        { label: '⬇️ 下载', onClick: () => withMessageFile(f, b => downloadBlob(b, f.file_name || 'attachment')) },
+                                        { label: '📚 添加到附件库', onClick: () => withMessageFile(f, b => addBlobToLibrary(b, f.file_name || ('attachment-' + Date.now()), 'file')) }
+                                    ]);
+                                };
+                                imgContainer.appendChild(p);
+                            }
+                        });
+                        msgDiv.appendChild(imgContainer);
+                    } else if (frag.type === 'SEARCH' && frag.results && frag.results.length) {
+                        const box = document.createElement('div');
+                        box.className = 'search-sources';
+                        const lis = frag.results.map(r => '<li><a href="' + escapeHTML(r.url || '') + '" target="_blank" rel="noopener">' + escapeHTML(r.title || r.url || '来源') + '</a>' + (r.snippet ? ' — ' + escapeHTML(String(r.snippet).slice(0, 120)) : '') + '</li>').join('');
+                        box.innerHTML = '<details><summary>🔍 联网搜索：' + frag.results.length + ' 条来源（点击展开）</summary><ol>' + lis + '</ol></details>';
+                        msgDiv.appendChild(box);
+                    }
+                });
+            }
+
+            wrapper.appendChild(msgDiv);
+
+            const bottomArea = document.createElement('div');
+            bottomArea.className = 'msg-bottom-area';
+
+            const branchWrapper = document.createElement('div');
+            const siblings = getSiblings(msg.id);
+            if (siblings.length > 1) {
+                const idx = siblings.findIndex(s => s.id === msg.id);
+                branchWrapper.className = 'branch-switcher';
+                
+                const prevBtn = document.createElement('span');
+                prevBtn.className = `branch-btn ${idx === 0 ? 'disabled' : ''}`;
+                prevBtn.innerText = '◀';
+                if (idx > 0) prevBtn.onclick = () => switchBranch(siblings[idx - 1].id);
+                
+                const countSpan = document.createElement('span');
+                countSpan.innerText = `${idx + 1}/${siblings.length}`;
+                
+                const nextBtn = document.createElement('span');
+                nextBtn.className = `branch-btn ${idx === siblings.length - 1 ? 'disabled' : ''}`;
+                nextBtn.innerText = '▶';
+                if (idx < siblings.length - 1) nextBtn.onclick = () => switchBranch(siblings[idx + 1].id);
+
+                branchWrapper.appendChild(prevBtn);
+                branchWrapper.appendChild(countSpan);
+                branchWrapper.appendChild(nextBtn);
+            }
+            bottomArea.appendChild(branchWrapper);
+
+            const toolbar = document.createElement('div');
+            toolbar.className = 'msg-toolbar';
+
+            if (msg.role === 'USER') {
+                const editBtn = document.createElement('button');
+                editBtn.className = 'toolbar-btn';
+                editBtn.innerText = '✏️ 修改';
+                editBtn.onclick = () => startEdit(msg);
+                toolbar.appendChild(editBtn);
+            }
+
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'toolbar-btn';
+            copyBtn.innerText = '📋 复制';
+            copyBtn.onclick = () => {
+                let text = "";
+                if (msg.fragments) {
+                    msg.fragments.forEach(f => { if(f.type === 'RESPONSE' || f.type === 'REQUEST') text += f.content; });
+                }
+                navigator.clipboard.writeText(text).then(() => showToast('已复制到剪贴板'));
+            };
+            toolbar.appendChild(copyBtn);
+            
+            bottomArea.appendChild(toolbar);
+            wrapper.appendChild(bottomArea);
+            fragment.appendChild(wrapper);
+        });
+
+        container.appendChild(fragment);
+
+        if (keepScroll) {
+            const anchorEl = anchor ? document.getElementById(anchor.id) : null;
+            if (anchorEl) {
+                const naturalTop = anchorEl.getBoundingClientRect().top - container.getBoundingClientRect().top;
+                container.scrollTop = Math.max(0, naturalTop - anchor.offset);
+            } else {
+                container.scrollTop = Math.min(scrollTopBefore, container.scrollHeight);
+            }
+        } else {
+            container.scrollTop = container.scrollHeight;
+        }
+    }
+
+    async function loadImageAsync(exportPath, imgElement) {
+        try {
+            const parts = exportPath.split('/');
+            const dirName = parts[parts.length - 2];
+            const fileName = parts[parts.length - 1];
+            
+            if (targetDirHandle) {
+                const fileDirHandle = await targetDirHandle.getDirectoryHandle(dirName);
+                const fileHandle = await fileDirHandle.getFileHandle(fileName);
+                const file = await fileHandle.getFile();
+                imgElement.src = URL.createObjectURL(file);
+            }
+        } catch (e) {
+            imgElement.alt = "[图]";
+            imgElement.style = "display:flex; align-items:center; justify-content:center; background:#eee; color:#666; font-size:12px;";
+        }
+    }
+
+    function startEdit(msg) {
+        let text = "";
+        if (msg.fragments) {
+            msg.fragments.forEach(f => { if (f.type === 'REQUEST' || f.type === 'RESPONSE') text += f.content; });
+        }
+        const input = document.getElementById('user-input');
+        input.value = text;
+        input.focus();
+        editingMsgId = msg.id;
+        
+        document.getElementById('edit-indicator').style.display = 'block';
+        document.getElementById('btn-cancel').style.display = 'block';
+        document.getElementById('btn-send').innerText = '发送新分支';
+        document.getElementById('btn-send').style.backgroundColor = '#ff9800'; 
+    }
+
+    function cancelEdit() {
+        editingMsgId = null;
+        document.getElementById('user-input').value = '';
+        document.getElementById('edit-indicator').style.display = 'none';
+        document.getElementById('btn-cancel').style.display = 'none';
+        document.getElementById('btn-send').innerText = '发送';
+        document.getElementById('btn-send').style.backgroundColor = ''; 
+        pendingAttachments = [];
+        renderPendingAttachments();
+    }
+
+    // 红框一：图片附件（默认选项）→ 附件库图片列表；红框二：其他附件 → 附件库附件列表
+    document.getElementById('btn-attach').onclick = () => openLibrary('image');
+    document.getElementById('btn-attach-file').onclick = () => openLibrary('file');
+
+    document.getElementById('file-input').onchange = (e) => {
+        addFilesToPending(Array.from(e.target.files));
+        e.target.value = '';
+    };
+    document.getElementById('file-input-any').onchange = (e) => {
+        addFilesToPending(Array.from(e.target.files));
+        e.target.value = '';
+    };
+
+    function guessExtByMime(mime) {
+        const map = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/bmp': '.bmp' };
+        return map[mime] || '.dat';
+    }
+
+    // 把 File 对象读成 dataURL 后放进待发送附件列表（文件选择、粘贴共用）
+    function addFilesToPending(files) {
+        if (!files || !files.length) return;
+        if (!currentSession) { showToast('请先在左侧选择或新建一个对话'); return; }
+        Array.from(files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                pendingAttachments.push({
+                    file_name: file.name || ('粘贴附件-' + Date.now() + guessExtByMime(file.type)),
+                    is_image: (file.type || '').startsWith('image/'),
+                    data_url: event.target.result
+                });
+                renderPendingAttachments();
+            };
+            reader.onerror = () => showToast('读取附件失败：' + (file.name || '未知文件'));
+            reader.readAsDataURL(file);
+        });
+        showToast('已添加 ' + files.length + ' 个附件');
+    }
+
+    function renderPendingAttachments() {
+        const preview = document.getElementById('attachment-preview');
+        preview.innerHTML = '';
+        if (pendingAttachments.length === 0) {
+            preview.style.display = 'none';
+            return;
+        }
+        preview.style.display = 'flex';
+        pendingAttachments.forEach((att, index) => {
+            const div = document.createElement('div');
+            div.className = 'attachment-item' + (att.is_image ? '' : ' file-item');
+            div.title = att.file_name;
+            if (att.is_image) {
+                const img = document.createElement('img');
+                img.src = att.data_url;
+                img.onclick = (e) => { e.stopPropagation(); openLightbox(att.data_url); };
+                div.appendChild(img);
+            } else {
+                const chip = document.createElement('div');
+                chip.className = 'file-chip';
+                chip.innerHTML = '<span>📄</span><span class="file-name">' + escapeHTML(att.file_name) + '</span>';
+                div.appendChild(chip);
+                div.onclick = () => openFileViewerFromDataUrl(att.file_name, att.data_url);
+            }
+
+            div.oncontextmenu = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                showContextMenu(e.clientX, e.clientY, [
+                    { label: '📋 复制', onClick: () => copyPendingAttachment(att) },
+                    { label: '⬇️ 下载', onClick: () => downloadDataUrl(att.data_url, att.file_name) }
+                ]);
+            };
+
+            const rmBtn = document.createElement('button');
+            rmBtn.className = 'remove-btn';
+            rmBtn.innerText = '×';
+            rmBtn.title = '移除';
+            rmBtn.onclick = (e) => {
+                e.stopPropagation();
+                pendingAttachments.splice(index, 1);
+                renderPendingAttachments();
+            };
+            div.appendChild(rmBtn);
+            preview.appendChild(div);
+        });
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('user-input');
+        const text = input.value.trim();
+        if ((!text && pendingAttachments.length === 0) || isGenerating) return;
+
+        // bug1：没有选中/新建会话时，禁止发送
+        if (!currentSession) {
+            showToast('请先在左侧选择或新建一个对话');
+            return;
+        }
+
+        const apiKey = localStorage.getItem('apiKey');
+        if (!apiKey) {
+            showToast('请先在设置中填入 DeepSeek API Key');
+            document.getElementById('settings-modal').classList.add('show');
+            return;
+        }
+
+        input.value = '';
+        isGenerating = true;
+        const sendBtn = document.getElementById('btn-send');
+        sendBtn.disabled = true;
+
+        // 联网搜索：先真实检索，再把结果作为本轮上下文交给模型
+        let searchResults = [];
+        if (useSearch && text) {
+            showLoading('正在联网搜索…');
+            try {
+                searchResults = await webSearch(text, 6);
+            } catch (e) {
+                showToast('联网搜索失败：' + e.message + '（本条将直接回答）');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // bug2：aiMsgId 必须在 try 外声明，否则 catch 里回滚时会 ReferenceError
+        let aiMsgId = null;
+
+        // 核心修复：计算 parentId
+        let parentId = null;
+        if (editingMsgId) {
+            const editingMsg = messagesTree[editingMsgId];
+            parentId = editingMsg ? editingMsg.parent_id : null;
+        } else {
+            // 只有在正常对话且存在历史时才获取
+            if (currentBranch.length > 0) {
+                parentId = currentBranch[currentBranch.length - 1].id;
+            }
+        }
+
+        const newMsgId = Date.now().toString(); 
+        
+        const userFragments = [];
+        if (text) userFragments.push({ type: 'REQUEST', content: text });
+        if (searchResults.length) userFragments.push({ type: 'SEARCH', results: searchResults });
+        
+        if (pendingAttachments.length > 0) {
+            const filesData = pendingAttachments.map(a => ({
+                file_name: a.file_name,
+                is_image: a.is_image,
+                export_path: `local_embedded/${a.file_name}`, 
+                base64: a.data_url 
+            }));
+            userFragments.push({ type: 'FILE', files: filesData });
+        }
+
+        const userMsg = {
+            id: newMsgId,
+            parent_id: parentId,
+            role: 'USER',
+            inserted_at: new Date().toISOString(),
+            fragments: userFragments
+        };
+
+        currentSession.messages.push(userMsg);
+        messagesTree[newMsgId] = userMsg; // 关键：同步树
+        findCurrentBranch(newMsgId);
+        renderMessages();
+        cancelEdit(); 
+
+        // 1. 构建并清洗消息
+        let apiMessages = currentBranch.map(m => {
+            let textContent = "";
+            let imageList = [];
+
+            if (m.fragments) {
+                m.fragments.forEach(f => {
+                    if (f.type === 'REQUEST' || f.type === 'RESPONSE') {
+                        textContent += f.content || "";
+                    }
+                    if (f.type === 'FILE' && f.files) {
+                        f.files.forEach(file => {
+                            if (file.is_image && file.base64) {
+                                imageList.push(file.base64);
+                            }
+                        });
+                    }
+                });
+            }
+
+            if (imageList.length > 0) {
+                const contentArray = [{ type: "text", text: textContent || "请分析这些图片" }];
+                imageList.forEach(base64 => {
+                    contentArray.push({ type: "image_url", image_url: { url: base64 } });
+                });
+                return { role: m.role === 'USER' ? 'user' : 'assistant', content: contentArray };
+            }
+
+            return { role: m.role === 'USER' ? 'user' : 'assistant', content: textContent };
+        });
+
+        // 2. 严格过滤
+        apiMessages = apiMessages.filter(m => {
+            if (Array.isArray(m.content)) return true;
+            return typeof m.content === 'string' && m.content.trim().length > 0;
+        });
+
+        // 3. 防止空数组导致异常
+        if (apiMessages.length === 0) {
+            showToast('没有可发送的有效内容，请检查输入');
+            isGenerating = false;
+            sendBtn.disabled = false;
+            setComposerEnabled(!!currentSession);
+            // 回滚界面
+            currentSession.messages = currentSession.messages.filter(m => m.id !== newMsgId);
+            delete messagesTree[newMsgId];
+            findCurrentBranch(parentId);
+            renderMessages();
+            input.value = text; // 恢复文字
+            return;
+        }
+
+        // 把联网搜索结果附加到最后一条用户消息上（不改动入库的原文）
+        if (searchResults.length && apiMessages.length) {
+            const ctx = buildSearchContext(text, searchResults);
+            const lastMsg = apiMessages[apiMessages.length - 1];
+            if (Array.isArray(lastMsg.content)) {
+                lastMsg.content.unshift({ type: 'text', text: ctx });
+            } else {
+                lastMsg.content = (lastMsg.content || '') + '\n\n\n' + ctx;
+            }
+        }
+
+        try {
+            // bug3：模型名来自下拉（API 自动扫描），不再写死 deepseek-reasoner / deepseek-chat
+            const modelToUse = resolveModelName();
+
+            const requestBody = {
+                model: modelToUse,
+                messages: apiMessages,
+                stream: true
+            };
+            // 推理等级：不再按模型名判断（多数模型默认就开着思考），所有模型都先尝试附带；
+            // 若该模型不认识该参数会自动去掉重试，并记住这个模型，避免每次都多一轮失败。
+            let noReasoningModels = [];
+            try { noReasoningModels = JSON.parse(localStorage.getItem('no_reasoning_models') || '[]'); } catch (_) {}
+            if (reasoningEffort && reasoningEffort !== 'none' && noReasoningModels.indexOf(modelToUse) === -1) {
+                requestBody.reasoning_effort = reasoningEffort;
+            }
+
+            const doFetch = (body) => fetch('https://api.deepseek.com/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + apiKey
+                },
+                body: JSON.stringify(body)
+            });
+
+            let response = await doFetch(requestBody);
+            if (!response.ok && (response.status === 400 || response.status === 422) && requestBody.reasoning_effort) {
+                const errText = await response.text();
+                if (/reasoning_effort|unknown|unsupported|invalid/i.test(errText)) {
+                    delete requestBody.reasoning_effort;
+                    try {
+                        const list = JSON.parse(localStorage.getItem('no_reasoning_models') || '[]');
+                        if (list.indexOf(modelToUse) === -1) { list.push(modelToUse); localStorage.setItem('no_reasoning_models', JSON.stringify(list)); }
+                    } catch (_) {}
+                    response = await doFetch(requestBody);
+                } else {
+                    throw new Error(errText);
+                }
+            }
+
+            if (!response.ok) throw new Error(await response.text());
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            
+            aiMsgId = Date.now().toString() + '_ai';
+            const aiMsg = {
+                id: aiMsgId,
+                parent_id: newMsgId,
+                role: 'ASSISTANT',
+                status: 'FINISHED',
+                inserted_at: new Date().toISOString(),
+                thinking_enabled: useThink,
+                accumulated_token_usage: 0,
+                fragments: [{ type: 'RESPONSE', content: '' }]
+            };
+            currentSession.messages.push(aiMsg);
+            messagesTree[aiMsgId] = aiMsg;
+            currentSession.current_message_id = aiMsgId;
+            findCurrentBranch(aiMsgId);
+            renderMessages();
+
+            // 流式输出直接写这两个节点，不再用 div:last-child 猜测
+            const streamBox = document.querySelector('#msg-' + aiMsgId + ' .message');
+            let respEl = streamBox ? streamBox.lastElementChild : null;
+            if (streamBox && !respEl) {
+                respEl = document.createElement('div');
+                streamBox.appendChild(respEl);
+            }
+            let thinkEl = null;
+
+            let fullText = '';
+            let fullThink = '';
+            let usageTokens = 0;
+            let done = false;
+
+            const handleSSELine = (line) => {
+                if (!line.startsWith('data: ')) return;
+                const payload = line.slice(6).trim();
+                if (!payload || payload === '[DONE]') return;
+                try {
+                    const data = JSON.parse(payload);
+                    if (data.usage && data.usage.total_tokens) {
+                        usageTokens = data.usage.total_tokens;
+                    }
+                    if (!data.choices || !data.choices.length) return;
+                    const delta = data.choices[0].delta || {};
+
+                    if (delta.reasoning_content) {
+                        fullThink += delta.reasoning_content;
+                        if (streamBox && !thinkEl) {
+                            thinkEl = document.createElement('div');
+                            thinkEl.className = 'think';
+                            streamBox.insertBefore(thinkEl, respEl);
+                        }
+                        if (thinkEl) {
+                            thinkEl.innerHTML = '<details open><summary style="cursor:pointer; font-size:12px;">思考中...</summary><br>' + escapeHTML(fullThink) + '</details>';
+                        }
+                    }
+
+                    if (delta.content) {
+                        fullText += delta.content;
+                        if (respEl) respEl.innerHTML = formatMarkdown(fullText);
+                    }
+                } catch (e) {}
+            };
+
+            // bug2 附带修复：SSE 分块可能把一行 JSON 截断，必须先按行缓冲再解析，否则会随机丢字
+            let sseBuffer = '';
+            while (!done) {
+                const { value, done: readerDone } = await reader.read();
+                done = readerDone;
+                if (!value) continue;
+                sseBuffer += decoder.decode(value, { stream: true });
+                let nlIndex;
+                while ((nlIndex = sseBuffer.indexOf('\n')) !== -1) {
+                    const line = sseBuffer.slice(0, nlIndex).replace(/\r$/, '');
+                    sseBuffer = sseBuffer.slice(nlIndex + 1);
+                    handleSSELine(line);
+                }
+            }
+            sseBuffer += decoder.decode();
+            if (sseBuffer.trim()) handleSSELine(sseBuffer.replace(/\r$/, ''));
+            
+            // bug2 核心修复：把流式正文写回数据模型（旧代码只更新了 DOM，保存时正文永远是空串）
+            let respFrag = aiMsg.fragments.find(f => f.type === 'RESPONSE');
+            if (!respFrag) {
+                respFrag = { type: 'RESPONSE', content: '' };
+                aiMsg.fragments.push(respFrag);
+            }
+            respFrag.content = fullText;
+
+            if (fullThink) {
+                let thinkFrag = aiMsg.fragments.find(f => f.type === 'THINK');
+                if (thinkFrag) {
+                    thinkFrag.content = fullThink;
+                } else {
+                    aiMsg.fragments.unshift({ type: 'THINK', content: fullThink });
+                }
+            }
+
+            if (!fullText) {
+                throw new Error("模型未返回任何正文内容。");
+            }
+
+            aiMsg.status = 'FINISHED';
+            aiMsg.accumulated_token_usage = usageTokens || 0;
+            currentSession.current_message_id = aiMsgId;
+
+            await saveCurrentSession();
+            renderMessages(); // 用正式渲染覆盖流式临时 DOM
+
+            const index = sessions.findIndex(s => s.id === currentSession.id);
+            if (index !== -1) {
+                sessions[index].updatedAt = Date.now();
+                localStorage.setItem('cached_sessions', JSON.stringify(sessions));
+                renderSessionList();
+            }
+
+        } catch (err) {
+            console.error(err);
+            showToast('API 请求失败: ' + err.message);
+
+            // 失败回滚：aiMsgId 可能还没创建（例如 HTTP 非 2xx 时），这里必须容错
+            if (currentSession) {
+                const dropIds = [newMsgId];
+                if (aiMsgId) dropIds.push(aiMsgId);
+                currentSession.messages = currentSession.messages.filter(m => dropIds.indexOf(m.id) === -1);
+                dropIds.forEach(id => { if (messagesTree[id]) delete messagesTree[id]; });
+                currentSession.current_message_id = parentId;
+                findCurrentBranch(parentId);
+                renderMessages();
+            }
+            input.value = text;
+        } finally {
+            isGenerating = false;
+            sendBtn.innerText = '发送';
+            sendBtn.style.backgroundColor = '';
+            setComposerEnabled(!!currentSession); // bug1：没有会话时保持禁用
+        }
+    }
+
+    async function saveCurrentSession() {
+        if (!currentSession || !sessionFiles[currentSession.id]) return;
+        try {
+            const fileHandle = sessionFiles[currentSession.id];
+            const perm = await fileHandle.queryPermission({mode: 'readwrite'});
+            if (perm !== 'granted') {
+                const req = await fileHandle.requestPermission({mode: 'readwrite'});
+                if (req !== 'granted') return;
+            }
+            currentSession.updated_at = new Date().toISOString();
+            const writable = await fileHandle.createWritable();
+            await writable.write(JSON.stringify(currentSession, null, 2));
+            await writable.close();
+        } catch (e) {
+            console.error("保存文件失败", e);
+        }
+    }
+
+    async function renameSession(sessionId) {
+        const newTitle = prompt("请输入新的对话名称:", sessions.find(s=>s.id===sessionId).title);
+        if (newTitle === null || newTitle.trim() === "") return;
+        
+        try {
+            const fileHandle = sessionFiles[sessionId];
+            const file = await fileHandle.getFile();
+            const text = await file.text();
+            const data = JSON.parse(text);
+            data.title = newTitle.trim();
+            
+            const writable = await fileHandle.createWritable();
+            await writable.write(JSON.stringify(data, null, 2));
+            await writable.close();
+            
+            const index = sessions.findIndex(s => s.id === sessionId);
+            if (index !== -1) sessions[index].title = newTitle.trim();
+            localStorage.setItem('cached_sessions', JSON.stringify(sessions));
+            
+            if (currentSession && currentSession.id === sessionId) {
+                currentSession.title = newTitle.trim();
+                document.getElementById('chat-title').innerText = newTitle.trim();
+            }
+            renderSessionList();
+            showToast('重命名成功');
+        } catch (e) {
+            console.error(e);
+            showToast('重命名失败');
+        }
+    }
+
+    function togglePinSession(sessionId) {
+        const index = sessions.findIndex(s => s.id === sessionId);
+        if (index === -1) return;
+        
+        sessions[index].pinned = !sessions[index].pinned;
+        const pinnedIds = sessions.filter(s => s.pinned).map(s => s.id);
+        localStorage.setItem('pinned_sessions', JSON.stringify(pinnedIds));
+        localStorage.setItem('cached_sessions', JSON.stringify(sessions));
+        renderSessionList();
+    }
+
+    async function deleteSession(sessionId) {
+        const confirmText = prompt("【警告】此操作将直接从你硬盘删除该 JSON 文件！\n如果你确定要删除，请输入：我真的决定要删除");
+        if (confirmText !== "我真的决定要删除") {
+            showToast("输入不匹配，已取消删除。");
+            return;
+        }
+        
+        try {
+            await targetDirHandle.removeEntry(`${sessionId}.json`);
+            delete sessionFiles[sessionId];
+            sessions = sessions.filter(s => s.id !== sessionId);
+            localStorage.setItem('cached_sessions', JSON.stringify(sessions));
+            
+            if (currentSession && currentSession.id === sessionId) {
+                currentSession = null;
+                document.getElementById('chat-title').innerText = "选择一个对话开始";
+                document.getElementById('chat-messages').innerHTML = '<div style="text-align:center; color:#888;">已删除，请从左侧选择其他对话</div>';
+                setComposerEnabled(false); // bug1
+            }
+            renderSessionList();
+            showToast('对话已彻底删除');
+        } catch (e) {
+            console.error(e);
+            showToast('删除文件失败，请检查权限');
+        }
+    }
+
+    function renderSessionList() {
+        const container = document.getElementById('session-list');
+        container.innerHTML = '';
+        
+        sessions.sort((a, b) => {
+            if (a.pinned && !b.pinned) return -1;
+            if (!a.pinned && b.pinned) return 1;
+            return b.updatedAt - a.updatedAt;
+        });
+
+        const now = new Date();
+        const todayStr = now.toDateString();
+        const yesterday = new Date(now);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const yesterdayStr = yesterday.toDateString();
+        const sevenDaysAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+
+        let currentGroup = "";
+
+        sessions.forEach(session => {
+            let groupName = "";
+            if (session.pinned) {
+                groupName = "置顶";
+            } else {
+                const d = new Date(session.updatedAt);
+                if (d.toDateString() === todayStr) groupName = "今天";
+                else if (d.toDateString() === yesterdayStr) groupName = "昨天";
+                else if (d.getTime() >= sevenDaysAgo) groupName = "7天内";
+                else groupName = "更早";
+            }
+
+            if (groupName !== currentGroup) {
+                currentGroup = groupName;
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'time-group';
+                groupDiv.innerText = currentGroup;
+                container.appendChild(groupDiv);
+            }
+
+            const div = document.createElement('div');
+            div.className = `session-item ${currentSession?.id === session.id ? 'active' : ''}`;
+            div.onclick = (e) => {
+                if(e.target.closest('.btn-more') || e.target.closest('.dropdown-menu')) return;
+                loadSession(session.id);
+            };
+
+            const titleSpan = document.createElement('div');
+            titleSpan.className = 'session-title';
+            titleSpan.innerText = session.title;
+            div.appendChild(titleSpan);
+
+            const moreBtn = document.createElement('button');
+            moreBtn.className = 'btn-more';
+            moreBtn.innerText = '...';
+            moreBtn.onclick = (e) => {
+                e.stopPropagation();
+                closeAllDropdowns();
+                const menu = document.getElementById(`menu-${session.id}`);
+                if (menu) menu.classList.toggle('show');
+            };
+            div.appendChild(moreBtn);
+
+            const menu = document.createElement('div');
+            menu.className = 'dropdown-menu';
+            menu.id = `menu-${session.id}`;
+            
+            const renameItem = document.createElement('div');
+            renameItem.className = 'dropdown-item';
+            renameItem.innerHTML = '✏️ 重命名';
+            renameItem.onclick = () => { closeAllDropdowns(); renameSession(session.id); };
+            
+            const pinItem = document.createElement('div');
+            pinItem.className = 'dropdown-item';
+            pinItem.innerHTML = session.pinned ? '📌 取消置顶' : '📌 置顶';
+            pinItem.onclick = () => { closeAllDropdowns(); togglePinSession(session.id); };
+
+            const delItem = document.createElement('div');
+            delItem.className = 'dropdown-item danger';
+            delItem.innerHTML = '🗑️ 删除';
+            delItem.onclick = () => { closeAllDropdowns(); deleteSession(session.id); };
+
+            menu.appendChild(renameItem);
+            menu.appendChild(pinItem);
+            menu.appendChild(delItem);
+            div.appendChild(menu);
+
+            container.appendChild(div);
+        });
+    }
+
+    function closeAllDropdowns() {
+        document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.remove('show'));
+    }
+
+    async function exportSingleSession() {
+        if (!currentSession || !sessionFiles[currentSession.id]) {
+            showToast('请先打开一个会话');
+            return;
+        }
+        showLoading('正在打包当前对话和图片...');
+        try {
+            const zip = new JSZip();
+            const fileHandle = sessionFiles[currentSession.id];
+            const file = await fileHandle.getFile();
+            const jsonContent = await file.text();
+            
+            zip.file(`${currentSession.id}.json`, jsonContent);
+            
+            const dirName = `${currentSession.id}_files`;
+            try {
+                const imgDirHandle = await targetDirHandle.getDirectoryHandle(dirName);
+                for await (const entry of imgDirHandle.values()) {
+                    if (entry.kind === 'file') {
+                        const imgFile = await entry.getFile();
+                        zip.file(`${dirName}/${entry.name}`, imgFile);
+                    }
+                }
+            } catch(e) { console.log('无图片目录'); }
+
+            const blob = await zip.generateAsync({type:"blob"});
+            downloadBlob(blob, `白宝导出_${currentSession.title}.zip`);
+        } catch(e) {
+            console.error(e);
+            showToast('导出失败');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function exportAllSessions() {
+        if (!targetDirHandle) {
+            showToast('请先加载数据');
+            return;
+        }
+        showLoading('正在打包所有数据，请耐心等待...');
+        try {
+            const zip = new JSZip();
+            
+            for await (const entry of targetDirHandle.values()) {
+                if (entry.kind === 'file' && entry.name.endsWith('.json')) {
+                    const file = await entry.getFile();
+                    zip.file(entry.name, file);
+                } else if (entry.kind === 'directory' && entry.name.endsWith('_files')) {
+                    const folder = zip.folder(entry.name);
+                    for await (const imgEntry of entry.values()) {
+                        if (imgEntry.kind === 'file') {
+                            const imgFile = await imgEntry.getFile();
+                            folder.file(imgEntry.name, imgFile);
+                        }
+                    }
+                }
+            }
+
+            const blob = await zip.generateAsync({type:"blob"});
+            downloadBlob(blob, `白宝全量导出_${new Date().toLocaleDateString()}.zip`);
+        } catch(e) {
+            console.error(e);
+            showToast('导出失败');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    function toggleTurnJump() {
+        const panel = document.getElementById('turn-jump-panel');
+        if (panel.classList.contains('show')) {
+            panel.classList.remove('show');
+            return;
+        }
+
+        panel.innerHTML = '';
+        let turnCount = 0;
+        
+        currentBranch.forEach(msg => {
+            if (msg.role === 'USER') {
+                turnCount++;
+                let text = "空消息";
+                const textFrag = msg.fragments ? msg.fragments.find(f => f.type === 'REQUEST') : null;
+                if (textFrag && textFrag.content) {
+                    text = textFrag.content.replace(/\n/g, ' ').substring(0, 20);
+                }
+                
+                const div = document.createElement('div');
+                div.className = 'turn-item';
+                div.innerText = `第 ${turnCount} 轮: ${text}...`;
+                div.onclick = () => {
+                    const el = document.getElementById(`msg-${msg.id}`);
+                    if (el) el.scrollIntoView({ behavior: 'smooth' });
+                    panel.classList.remove('show');
+                };
+                panel.appendChild(div);
+            }
+        });
+        panel.classList.add('show');
+    }
+
+    function switchSearchTab(mode, event) {
+        currentSearchMode = mode;
+        if(event) {
+            document.querySelectorAll('.search-tab').forEach(el => el.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+        performSearch();
+    }
+
+    async function performSearch() {
+        const keyword = document.getElementById('global-search-input').value.trim().toLowerCase();
+        const resultsContainer = document.getElementById('search-results');
+        if (!keyword) {
+            resultsContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 20px;">输入关键词开始搜索</div>';
+            return;
+        }
+
+        resultsContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 20px;">搜索中...</div>';
+        let results = [];
+
+        if (currentSearchMode === 'current') {
+            if (!currentSession) return resultsContainer.innerHTML = '<div style="text-align:center;">请先打开一个会话</div>';
+            currentSession.messages.forEach(msg => {
+                if (msg.fragments) {
+                    msg.fragments.forEach(f => {
+                        if (f.content && f.content.toLowerCase().includes(keyword)) {
+                            results.push({
+                                sessionId: currentSession.id,
+                                sessionTitle: currentSession.title,
+                                msgId: msg.id,
+                                content: f.content,
+                                role: msg.role,
+                                ts: msgTs(msg, currentSession)
+                            });
+                        }
+                    });
+                }
+            });
+        } else {
+            for (let s of sessions) {
+                if (!sessionFiles[s.id]) continue;
+                try {
+                    const file = await sessionFiles[s.id].getFile();
+                    const text = await file.text();
+                    const data = JSON.parse(text);
+                    
+                    if (data.messages) {
+                        data.messages.forEach(msg => {
+                            if (msg.fragments) {
+                                msg.fragments.forEach(f => {
+                                    if (f.content && f.content.toLowerCase().includes(keyword)) {
+                                        results.push({
+                                            sessionId: s.id,
+                                            sessionTitle: s.title,
+                                            msgId: msg.id,
+                                            content: f.content,
+                                            role: msg.role,
+                                            ts: msgTs(msg, s)
+                                        });
+                                    }
+                                });
+                            }
+                        });
+                    }
+                } catch(e) {}
+            }
+        }
+
+        // 按时间倒序：会话之间用「最新命中时间」，会话内部用消息时间
+        const groups = new Map();
+        results.forEach(r => {
+            if (!groups.has(r.sessionId)) {
+                groups.set(r.sessionId, { sessionId: r.sessionId, sessionTitle: r.sessionTitle, items: [], maxTs: 0 });
+            }
+            const g = groups.get(r.sessionId);
+            g.items.push(r);
+            if (r.ts > g.maxTs) g.maxTs = r.ts;
+        });
+        const ordered = Array.from(groups.values()).sort((a, b) => b.maxTs - a.maxTs);
+        ordered.forEach(g => g.items.sort((a, b) => b.ts - a.ts));
+
+        renderSearchResults(ordered, keyword);
+    }
+
+    // 取消息时间：优先消息自身 inserted_at，其次会话更新时间
+    function msgTs(msg, session) {
+        const parse = (v) => {
+            if (!v) return 0;
+            const n = (typeof v === 'number') ? v : Date.parse(v);
+            return isNaN(n) ? 0 : n;
+        };
+        return parse(msg && (msg.inserted_at || msg.updated_at)) || parse(session && (session.updatedAt || session.updated_at || session.inserted_at)) || 0;
+    }
+
+    function formatSearchTime(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        const pad = (n) => (n < 10 ? '0' + n : '' + n);
+        return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    // 关键词高亮（不用正则，避免用户输入特殊字符时抛异常）
+    function highlightKeyword(text, keyword) {
+        const src = String(text || '');
+        if (!keyword) return escapeHTML(src);
+        const lower = src.toLowerCase();
+        const kw = String(keyword).toLowerCase();
+        let out = '';
+        let idx = 0;
+        while (idx <= src.length) {
+            const p = lower.indexOf(kw, idx);
+            if (p === -1) { out += escapeHTML(src.slice(idx)); break; }
+            out += escapeHTML(src.slice(idx, p)) + '<span class="highlight">' + escapeHTML(src.slice(p, p + kw.length)) + '</span>';
+            idx = p + kw.length;
+            if (!kw) break;
+        }
+        return out;
+    }
+
+    function renderSearchResults(results, keyword) {
+        const container = document.getElementById('search-results');
+        container.innerHTML = '';
+        if (results.length === 0) {
+            container.innerHTML = '<div style="text-align: center; color: #888; padding: 20px;">未找到匹配内容</div>';
+            return;
+        }
+
+        // 渲染顺序：会话标题（按最新命中时间倒序）→ 该会话内按消息时间倒序
+        const flat = [];
+        results.forEach(group => {
+            flat.push({ group: group });
+            group.items.forEach(item => flat.push({ group: null, item: item }));
+        });
+
+        flat.forEach(entry => {
+            if (entry.group) {
+                const head = document.createElement('div');
+                head.className = 'search-result-session';
+                head.innerHTML = '<span>' + escapeHTML(entry.group.sessionTitle || '未命名会话') + '</span><span class="search-date">' + formatSearchTime(entry.group.maxTs) + ' · ' + entry.group.items.length + ' 条</span>';
+                container.appendChild(head);
+                return;
+            }
+            const res = entry.item;
+            const div = document.createElement('div');
+            div.className = 'search-result-item';
+            
+            const highlightedContent = highlightKeyword(res.content, keyword);
+            
+            let snippet = highlightedContent;
+            const plainText = String(res.content || '');
+            const matchIdx = plainText.toLowerCase().indexOf(keyword);
+            if (plainText.length > 200) {
+                const start = Math.max(0, (matchIdx < 0 ? 0 : matchIdx) - 60);
+                let cut = plainText.substring(start, start + 200);
+                if (start > 0) cut = '...' + cut;
+                if (start + 200 < plainText.length) cut = cut + '...';
+                snippet = highlightKeyword(cut, keyword);
+            }
+
+            div.innerHTML = `
+                <div class="search-result-title">
+                    <span style="color:#888; font-size:12px;">${res.role === 'USER' ? '我' : 'AI'}</span>
+                    <span class="search-date">${formatSearchTime(res.ts)}</span>
+                </div>
+                <div class="search-result-snippet">${snippet}</div>
+            `;
+            
+            div.onclick = async () => {
+                document.getElementById('search-modal').classList.remove('show');
+                
+                if (currentSession?.id !== res.sessionId) {
+                    await loadSession(res.sessionId);
+                }
+                
+                findCurrentBranch(res.msgId);
+                renderMessages();
+                
+                setTimeout(() => {
+                    const el = document.getElementById(`msg-${res.msgId}`);
+                    if (el) {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        const msgBox = el.querySelector('.message');
+                        if(msgBox) {
+                            msgBox.style.outline = '2px solid var(--primary-color)';
+                            setTimeout(() => msgBox.style.outline = 'none', 2000);
+                        }
+                    }
+                }, 100);
+            };
+            container.appendChild(div);
+        });
+    }
+
+    function showLoading(text) { document.getElementById('loading-overlay').style.display = 'flex'; document.querySelector('#loading-overlay div').innerText = '⏳ ' + text; }
+    function hideLoading() { document.getElementById('loading-overlay').style.display = 'none'; }
+
+    /* ================= 联网搜索（真实检索） ================= */
+    let searchProvider = localStorage.getItem('searchProvider') || 'auto';
+    let searchApiKey = localStorage.getItem('searchApiKey') || '';
+
+    function providerLabel() {
+        const map = { auto: '免密钥 DuckDuckGo/百度/维基', baidu: '百度（免密钥）', tavily: 'Tavily', brave: 'Brave', serper: 'Serper' };
+        return map[searchProvider] || '免密钥 DuckDuckGo/百度/维基';
+    }
+
+    // 免密钥来源靠公共 CORS 代理抓 DuckDuckGo 的 HTML 页面，代理挂了一个就换下一个
+    const CORS_PROXIES = [
+        'https://api.allorigins.win/raw?url=',
+        'https://api.codetabs.com/v1/proxy?quest=',
+        'https://corsproxy.io/?url='
+    ];
+
+    async function fetchTextViaProxy(targetUrl, validator) {
+        const errors = [];
+        for (let i = 0; i < CORS_PROXIES.length; i++) {
+            try {
+                const res = await fetch(CORS_PROXIES[i] + encodeURIComponent(targetUrl));
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const txt = await res.text();
+                if (!txt || txt.length < 100) throw new Error('返回内容为空');
+                if (validator && !validator(txt)) throw new Error('内容不是搜索结果');
+                return txt;
+            } catch (e) {
+                errors.push(CORS_PROXIES[i].split('/')[2] + ': ' + e.message);
+            }
+        }
+        throw new Error('公共代理全部失败（' + errors.join(' / ') + '）');
+    }
+
+    function parseDuckDuckGoResults(html, limit) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const out = [];
+        doc.querySelectorAll('.result, .web-result').forEach(node => {
+            if (out.length >= limit) return;
+            const a = node.querySelector('a.result__a, h2 a');
+            if (!a) return;
+            let url = a.getAttribute('href') || '';
+            if (url.indexOf('//duckduckgo.com/l/') === 0 || url.indexOf('/l/') === 0) {
+                const m = url.match(/uddg=([^&]+)/);
+                url = m ? decodeURIComponent(m[1]) : '';
+            }
+            if (!url || url.indexOf('http') !== 0) return;
+            const sn = node.querySelector('.result__snippet');
+            out.push({ title: (a.textContent || '').trim(), url: url, snippet: sn ? sn.textContent.trim() : '' });
+        });
+        return out.filter(r => r.title && r.url);
+    }
+
+    async function searchDuckDuckGo(query, limit) {
+        const html = await fetchTextViaProxy('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query), (t) => t.indexOf('result__a') !== -1 || t.indexOf('result__snippet') !== -1);
+        const items = parseDuckDuckGoResults(html, limit);
+        if (!items.length) throw new Error('解析不到结果');
+        return items;
+    }
+
+    async function searchWikipedia(query, limit) {
+        const hosts = ['https://zh.wikipedia.org', 'https://en.wikipedia.org'];
+        for (let i = 0; i < hosts.length; i++) {
+            try {
+                const api = hosts[i] + '/w/api.php?action=query&list=search&format=json&origin=*&srlimit=' + limit + '&srsearch=' + encodeURIComponent(query);
+                const res = await fetch(api);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                const list = (data.query && data.query.search) || [];
+                if (!list.length) continue;
+                return list.map(it => ({
+                    title: it.title,
+                    url: hosts[i] + '/wiki/' + encodeURIComponent(String(it.title).replace(/ /g, '_')),
+                    snippet: String(it.snippet || '').replace(/<[^>]+>/g, '')
+                }));
+            } catch (e) { /* 换下一个语言版本 */ }
+        }
+        throw new Error('维基百科没有返回结果');
+    }
+
+    async function searchTavily(query, limit) {
+        if (!searchApiKey) throw new Error('Tavily 需要填写 API Key');
+        const res = await fetch('https://api.tavily.com/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ api_key: searchApiKey, query: query, max_results: limit, search_depth: 'basic' })
+        });
+        if (!res.ok) throw new Error('Tavily HTTP ' + res.status);
+        const data = await res.json();
+        return (data.results || []).map(r => ({ title: r.title, url: r.url, snippet: r.content }));
+    }
+
+    async function searchBrave(query, limit) {
+        if (!searchApiKey) throw new Error('Brave 需要填写 API Key');
+        const res = await fetch('https://api.search.brave.com/res/v1/web/search?count=' + limit + '&q=' + encodeURIComponent(query), {
+            headers: { 'Accept': 'application/json', 'X-Subscription-Token': searchApiKey }
+        });
+        if (!res.ok) throw new Error('Brave HTTP ' + res.status);
+        const data = await res.json();
+        const list = (data.web && data.web.results) || [];
+        return list.map(r => ({ title: r.title, url: r.url, snippet: r.description }));
+    }
+
+    async function searchSerper(query, limit) {
+        if (!searchApiKey) throw new Error('Serper 需要填写 API Key');
+        const res = await fetch('https://google.serper.dev/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-API-KEY': searchApiKey },
+            body: JSON.stringify({ q: query, num: limit })
+        });
+        if (!res.ok) throw new Error('Serper HTTP ' + res.status);
+        const data = await res.json();
+        return (data.organic || []).map(r => ({ title: r.title, url: r.link, snippet: r.snippet }));
+    }
+
+    // 百度（免密钥）：用公共代理抓百度搜索结果页，中文结果比 DDG 更贴题
+    function parseBaiduResults(html, limit) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const out = [];
+        const nodes = doc.querySelectorAll('#content_left > div.result, #content_left > div.result-op, #content_left > div.c-container, div.result.c-container, div.c-result');
+        nodes.forEach(node => {
+            if (out.length >= limit) return;
+            const a = node.querySelector('h3 a, a.c-title-text, a[class*="title"]');
+            if (!a) return;
+            let url = (a.getAttribute('href') || '').trim();
+            if (url.indexOf('/link?') === 0) url = 'https://www.baidu.com' + url;
+            if (!url || url.indexOf('http') !== 0) return;
+            const sn = node.querySelector('.c-abstract, [class*="content-right"], .c-span-last, .c-color-text, [class*="abstract"]');
+            out.push({ title: (a.textContent || '').trim(), url: url, snippet: sn ? sn.textContent.trim().slice(0, 300) : '' });
+        });
+        return out.filter(r => r.title && r.url);
+    }
+
+    async function searchBaidu(query, limit) {
+        const targets = [
+            'https://www.baidu.com/s?ie=utf-8&wd=' + encodeURIComponent(query) + '&rn=' + Math.max(10, limit),
+            'https://m.baidu.com/s?word=' + encodeURIComponent(query)
+        ];
+        const errors = [];
+        for (let i = 0; i < targets.length; i++) {
+            try {
+                const html = await fetchTextViaProxy(targets[i], (t) => t.indexOf('id="content_left"') !== -1 || t.indexOf('result c-container') !== -1 || t.indexOf('c-result') !== -1);
+                const items = parseBaiduResults(html, limit);
+                if (items.length) return items;
+                errors.push('解析不到结果');
+            } catch (e) {
+                errors.push(e.message);
+            }
+        }
+        throw new Error('百度搜索失败（' + errors.join('；') + '）');
+    }
+
+    async function webSearch(query, limit) {
+        const n = limit || 6;
+        if (searchProvider === 'tavily') return searchTavily(query, n);
+        if (searchProvider === 'brave') return searchBrave(query, n);
+        if (searchProvider === 'serper') return searchSerper(query, n);
+        if (searchProvider === 'baidu') return searchBaidu(query, n);
+        const errors = [];
+        try { return await searchDuckDuckGo(query, n); } catch (e) { errors.push('DDG ' + e.message); }
+        try { return await searchBaidu(query, n); } catch (e) { errors.push('百度 ' + e.message); }
+        try { return await searchWikipedia(query, n); } catch (e) { errors.push('维基 ' + e.message); }
+        throw new Error(errors.join('；'));
+    }
+
+    function buildSearchContext(query, results) {
+        const body = results.map((r, i) => '[' + (i + 1) + '] ' + (r.title || '来源') + '\nURL: ' + (r.url || '') + '\n摘要: ' + String(r.snippet || '').slice(0, 300)).join('\n\n');
+        return '【以下是针对「' + query + '」的实时联网搜索结果（检索时间 ' + new Date().toLocaleString() + '）。请优先依据这些资料作答，引用时用 [1][2] 标注来源编号；资料不足或互相矛盾时请说明，并补充你自己的知识】\n\n' + body;
+    }
+
+    async function testWebSearch() {
+        const q = window.prompt('输入测试关键词', 'DeepSeek');
+        if (!q) return;
+        showToast('正在测试搜索…');
+        try {
+            const list = await webSearch(q, 3);
+            showToast('搜索成功：' + list.length + ' 条结果（来源：' + providerLabel() + '）');
+        } catch (e) {
+            showToast('搜索失败：' + e.message);
+        }
+    }
+
+
+    /* ================= 附件库 / 附件查看 / 右键菜单 / 粘贴 ================= */
+
+    let libraryDirHandle = null;
+    let libraryItems = { image: [], file: [] };
+    let libraryPage = { image: 0, file: 0 };
+    let libraryTab = 'image';
+    let libraryObjectUrls = [];
+    const LIB_PAGE_SIZE = 15;
+
+    function getLibraryHandle() {
+        return new Promise((resolve) => {
+            openDB().then(db => {
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const req = tx.objectStore(STORE_NAME).get('libraryDir');
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => resolve(null);
+            }).catch(() => resolve(null));
+        });
+    }
+
+    function saveLibraryHandle(handle) {
+        return openDB().then(db => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put(handle, 'libraryDir');
+        }).catch(() => {});
+    }
+
+    async function restoreLibraryDir() {
+        try {
+            const handle = await getLibraryHandle();
+            if (!handle) return;
+            libraryDirHandle = handle;
+            const perm = await handle.queryPermission({ mode: 'readwrite' });
+            if (perm === 'granted') await scanLibrary();
+        } catch (e) { console.warn('恢复附件库失败', e); }
+    }
+
+    async function pickLibraryDir() {
+        try {
+            const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+            libraryDirHandle = handle;
+            await saveLibraryHandle(handle);
+            await scanLibrary();
+            renderLibrary();
+            showToast('附件库已连接：' + handle.name);
+        } catch (e) {
+            if (e.name !== 'AbortError') showToast('选择附件库文件夹失败：' + e.message);
+        }
+    }
+
+    async function ensureLibraryDir() {
+        if (!libraryDirHandle) throw new Error('还没有连接 attachmentLibrary 文件夹，请先点「📂 选择文件夹」');
+        let perm = await libraryDirHandle.queryPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') perm = await libraryDirHandle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') throw new Error('没有附件库文件夹的读写权限');
+        return libraryDirHandle;
+    }
+
+    async function getLibrarySubDir(kind, create) {
+        const root = await ensureLibraryDir();
+        return root.getDirectoryHandle(kind === 'image' ? 'image' : 'Attachment', { create: !!create });
+    }
+
+    async function scanLibrary() {
+        const next = { image: [], file: [] };
+        const kinds = [['image', 'image'], ['file', 'Attachment']];
+        for (let i = 0; i < kinds.length; i++) {
+            const kind = kinds[i][0];
+            try {
+                const dir = await getLibrarySubDir(kind, false);
+                const list = [];
+                for await (const entry of dir.values()) {
+                    if (entry.kind !== 'file') continue;
+                    try {
+                        const fh = await dir.getFileHandle(entry.name);
+                        const file = await fh.getFile();
+                        list.push({ name: entry.name, kind: kind, size: file.size, lastModified: file.lastModified || 0, file: file, handle: fh });
+                    } catch (e) { /* 单个文件读不到就跳过 */ }
+                }
+                list.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
+                next[kind] = list;
+            } catch (e) {
+                next[kind] = [];
+            }
+        }
+        libraryItems = next;
+    }
+
+    async function refreshLibrary() {
+        if (!libraryDirHandle) { showToast('请先点「📂 选择文件夹」连接 attachmentLibrary'); return; }
+        try {
+            await scanLibrary();
+            renderLibrary();
+            showToast('附件库已刷新');
+        } catch (e) { showToast('刷新失败：' + e.message); }
+    }
+
+    function formatFileSize(bytes) {
+        const n = Number(bytes) || 0;
+        if (n < 1024) return n + ' B';
+        if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+        return (n / 1024 / 1024).toFixed(1) + ' MB';
+    }
+
+    function switchLibraryTab(tab) {
+        libraryTab = tab === 'file' ? 'file' : 'image';
+        document.querySelectorAll('.lib-tab').forEach(t => t.classList.toggle('active', t.dataset.libtab === libraryTab));
+        renderLibrary();
+    }
+
+    async function openLibrary(tab) {
+        libraryTab = tab === 'file' ? 'file' : 'image';
+        document.getElementById('library-modal').classList.add('show');
+        document.querySelectorAll('.lib-tab').forEach(t => t.classList.toggle('active', t.dataset.libtab === libraryTab));
+        renderLibrary();
+        if (!libraryDirHandle) return;
+        try {
+            await scanLibrary();
+            renderLibrary();
+        } catch (e) {
+            showToast('扫描附件库失败：' + e.message);
+        }
+    }
+
+    function closeLibrary() {
+        document.getElementById('library-modal').classList.remove('show');
+        libraryObjectUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+        libraryObjectUrls = [];
+    }
+
+    function renderLibrary() {
+        const grid = document.getElementById('lib-grid');
+        const pager = document.getElementById('lib-pager');
+        const pathEl = document.getElementById('lib-path');
+        if (!grid) return;
+        grid.innerHTML = '';
+        if (pathEl) pathEl.textContent = libraryDirHandle
+            ? ('📂 ' + libraryDirHandle.name + ' / ' + (libraryTab === 'image' ? 'image' : 'Attachment') + '（按修改时间倒序，每页 ' + LIB_PAGE_SIZE + ' 个）')
+            : '选中 attachmentLibrary 文件夹';
+
+        libraryObjectUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+        libraryObjectUrls = [];
+
+        const items = libraryItems[libraryTab] || [];
+        if (!libraryDirHandle) {
+            grid.innerHTML = '<div class="lib-empty">还没有连接附件库。<br>点右上角「📂 选择文件夹」，选中 attachmentLibrary 文件夹即可。<br>里面应当有 image（图片）和 Attachment（其他附件）两个文件夹。</div>';
+            if (pager) pager.innerHTML = '';
+            return;
+        }
+        if (!items.length) {
+            grid.innerHTML = '<div class="lib-empty">这个文件夹里还没有东西。<br>可以把文件放进 ' + (libraryTab === 'image' ? 'image' : 'Attachment') + ' 文件夹，或点右上角「⬆️ 导入」。</div>';
+            if (pager) pager.innerHTML = '';
+            return;
+        }
+
+        const totalPages = Math.max(1, Math.ceil(items.length / LIB_PAGE_SIZE));
+        if (libraryPage[libraryTab] > totalPages - 1) libraryPage[libraryTab] = totalPages - 1;
+        if (libraryPage[libraryTab] < 0) libraryPage[libraryTab] = 0;
+        const page = libraryPage[libraryTab];
+        const slice = items.slice(page * LIB_PAGE_SIZE, page * LIB_PAGE_SIZE + LIB_PAGE_SIZE);
+
+        slice.forEach(item => {
+            if (libraryTab === 'image') {
+                const cell = document.createElement('div');
+                cell.className = 'lib-thumb';
+                cell.title = item.name + '（单击加入输入框，右击复制 / 放大观看）';
+                const img = document.createElement('img');
+                const url = URL.createObjectURL(item.file);
+                libraryObjectUrls.push(url);
+                img.src = url;
+                img.alt = item.name;
+                const nameEl = document.createElement('div');
+                nameEl.className = 'lib-name';
+                nameEl.textContent = item.name;
+                cell.appendChild(img);
+                cell.appendChild(nameEl);
+                cell.onclick = () => addLibraryItemToComposer(item);
+                cell.oncontextmenu = (e) => {
+                    e.preventDefault();
+                    showContextMenu(e.clientX, e.clientY, [
+                        { label: '📋 复制图片', onClick: () => copyBlobToClipboard(item.file, item.name) },
+                        { label: '🔍 放大观看', onClick: () => openLightbox(url) }
+                    ]);
+                };
+                grid.appendChild(cell);
+            } else {
+                const cell = document.createElement('div');
+                cell.className = 'lib-file';
+                cell.title = item.name + '（单击加入输入框，右击复制 / 观看内容）';
+                cell.innerHTML = '<span class="lib-file-icon">📄</span><span style="min-width:0;"><div>' + escapeHTML(item.name) + '</div><div class="lib-file-meta">' + formatFileSize(item.size) + ' · ' + new Date(item.lastModified || Date.now()).toLocaleString() + '</div></span>';
+                cell.onclick = () => addLibraryItemToComposer(item);
+                cell.oncontextmenu = (e) => {
+                    e.preventDefault();
+                    showContextMenu(e.clientX, e.clientY, [
+                        { label: '📋 复制', onClick: () => copyBlobToClipboard(item.file, item.name) },
+                        { label: '👀 观看内容', onClick: () => openFileViewer(item.name, item.file) }
+                    ]);
+                };
+                grid.appendChild(cell);
+            }
+        });
+
+        if (pager) {
+            pager.innerHTML = '';
+            const prev = document.createElement('button');
+            prev.textContent = '◀ 上一页';
+            prev.disabled = page <= 0;
+            prev.onclick = () => { libraryPage[libraryTab] = Math.max(0, page - 1); renderLibrary(); };
+            const info = document.createElement('span');
+            info.textContent = '第 ' + (page + 1) + ' / ' + totalPages + ' 页 · 共 ' + items.length + ' 个';
+            const next = document.createElement('button');
+            next.textContent = '下一页 ▶';
+            next.disabled = page >= totalPages - 1;
+            next.onclick = () => { libraryPage[libraryTab] = Math.min(totalPages - 1, page + 1); renderLibrary(); };
+            pager.appendChild(prev);
+            pager.appendChild(info);
+            pager.appendChild(next);
+        }
+    }
+
+    async function addLibraryItemToComposer(item) {
+        if (!currentSession) { showToast('请先在左侧选择或新建一个对话'); return; }
+        try {
+            const dataUrl = await fileToDataURL(item.file);
+            pendingAttachments.push({ file_name: item.name, is_image: item.kind === 'image', data_url: dataUrl });
+            renderPendingAttachments();
+            showToast('已添加到输入框：' + item.name);
+        } catch (e) { showToast('添加失败：' + e.message); }
+    }
+
+    function fileToDataURL(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = ev => resolve(ev.target.result);
+            reader.onerror = () => reject(new Error('读取失败'));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function addBlobToLibrary(blob, name, kind) {
+        try {
+            const dir = await getLibrarySubDir(kind, true);
+            let fileName = String(name || ('file-' + Date.now())).replace(/[\\/:*?"<>|]/g, '_');
+            try {
+                await dir.getFileHandle(fileName);
+                const dot = fileName.lastIndexOf('.');
+                const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+                const ext = dot > 0 ? fileName.slice(dot) : '';
+                fileName = base + '-' + Date.now() + ext;
+            } catch (e) { /* 不存在，直接用 */ }
+            const fh = await dir.getFileHandle(fileName, { create: true });
+            const w = await fh.createWritable();
+            await w.write(blob);
+            await w.close();
+            showToast('已加入附件库：' + fileName);
+            if (document.getElementById('library-modal').classList.contains('show')) {
+                await scanLibrary();
+                renderLibrary();
+            }
+        } catch (e) {
+            showToast('加入附件库失败：' + e.message);
+        }
+    }
+
+    function isTextLike(name, mime) {
+        const n = String(name || '').toLowerCase();
+        if (/^text\//.test(String(mime || ''))) return true;
+        if (/json|javascript|xml|svg|csv|x-sh|yaml/.test(String(mime || ''))) return true;
+        return /\.(txt|md|markdown|json|js|css|html|htm|xml|csv|log|py|java|c|cpp|h|ts|tsx|jsx|yml|yaml|ini|bat|ps1|sh|sql|toml|env)$/.test(n);
+    }
+
+    function openLightbox(src) {
+        if (!src) return;
+        document.getElementById('lightbox-img').src = src;
+        document.getElementById('image-lightbox').style.display = 'flex';
+    }
+
+    function dataUrlToBlob(dataUrl) {
+        const str = String(dataUrl || '');
+        const comma = str.indexOf(',');
+        const header = comma >= 0 ? str.slice(0, comma) : '';
+        const body = comma >= 0 ? str.slice(comma + 1) : '';
+        const mimeMatch = header.match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+        let bin;
+        if (header.indexOf('base64') !== -1) bin = atob(body);
+        else bin = decodeURIComponent(body);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: mime });
+    }
+
+    function openFileViewerFromDataUrl(name, dataUrl) {
+        try { openFileViewer(name, dataUrlToBlob(dataUrl)); }
+        catch (e) { showToast('无法读取这个附件：' + e.message); }
+    }
+
+    async function openFileViewer(name, blob) {
+        const title = document.getElementById('file-view-title');
+        const body = document.getElementById('file-view-body');
+        const dl = document.getElementById('file-view-download');
+        document.getElementById('file-view-modal').classList.add('show');
+        title.textContent = '📄 ' + (name || '文件内容');
+        body.textContent = '正在读取…';
+        if (dl) dl.onclick = () => downloadBlob(blob, name || 'download');
+
+        if (isTextLike(name, blob.type) && blob.size <= 2 * 1024 * 1024) {
+            try { body.textContent = await blob.text(); }
+            catch (e) { body.textContent = '读取失败：' + e.message; }
+        } else {
+            body.textContent = '这是一个二进制文件，不能直接预览。\n\n文件名：' + (name || '未知') + '\n大小：' + formatFileSize(blob.size) + '\n类型：' + (blob.type || '未知') + '\n\n可以点右下角「⬇️ 下载」保存后查看。';
+        }
+    }
+
+    async function copyPendingAttachment(att) {
+        try {
+            const blob = dataUrlToBlob(att.data_url);
+            await copyBlobToClipboard(blob, att.file_name);
+        } catch (e) { showToast('复制失败：' + e.message); }
+    }
+
+    async function convertToPngBlob(blob) {
+        if (blob.type === 'image/png') return blob;
+        const url = URL.createObjectURL(blob);
+        try {
+            const img = await new Promise((resolve, reject) => {
+                const i = new Image();
+                i.onload = () => resolve(i);
+                i.onerror = () => reject(new Error('图片解码失败'));
+                i.src = url;
+            });
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
+            canvas.getContext('2d').drawImage(img, 0, 0);
+            return await new Promise(resolve => canvas.toBlob(b => resolve(b || blob), 'image/png'));
+        } catch (e) {
+            return blob;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    async function copyBlobToClipboard(blob, name) {
+        try {
+            if (!blob) throw new Error('文件为空');
+            if ((blob.type || '').startsWith('image/') && navigator.clipboard && window.ClipboardItem) {
+                const pngBlob = await convertToPngBlob(blob);
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+                showToast('图片已复制到剪贴板');
+                return;
+            }
+            if (isTextLike(name, blob.type)) {
+                await navigator.clipboard.writeText(await blob.text());
+                showToast('文件内容已复制到剪贴板');
+                return;
+            }
+            await navigator.clipboard.writeText(name || '');
+            showToast('已复制文件名（这种文件无法直接复制内容）');
+        } catch (e) {
+            showToast('复制失败：' + e.message);
+        }
+    }
+
+    function downloadBlob(blob, name) {
+        try {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name || 'download';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        } catch (e) { showToast('下载失败：' + e.message); }
+    }
+
+    function downloadDataUrl(dataUrl, name) {
+        try { downloadBlob(dataUrlToBlob(dataUrl), name); }
+        catch (e) { showToast('下载失败：' + e.message); }
+    }
+
+    async function resolveMessageFile(f) {
+        if (f && f.base64) return dataUrlToBlob(f.base64);
+        if (f && f.export_path && targetDirHandle) {
+            const parts = String(f.export_path).split('/');
+            const dirName = parts[parts.length - 2];
+            const fileName = parts[parts.length - 1];
+            const dir = await targetDirHandle.getDirectoryHandle(dirName);
+            const fh = await dir.getFileHandle(fileName);
+            return await fh.getFile();
+        }
+        throw new Error('本地找不到这个附件');
+    }
+
+    async function withMessageFile(f, fn, failMsg) {
+        try {
+            const blob = await resolveMessageFile(f);
+            await fn(blob);
+        } catch (e) {
+            showToast((failMsg || '读取附件失败') + '：' + e.message);
+        }
+    }
+
+    function showContextMenu(x, y, items) {
+        const menu = document.getElementById('ctx-menu');
+        if (!menu) return;
+        menu.innerHTML = '';
+        items.forEach(it => {
+            const row = document.createElement('div');
+            row.className = 'ctx-item';
+            row.textContent = it.label;
+            row.onclick = () => { hideContextMenu(); if (it.onClick) it.onClick(); };
+            menu.appendChild(row);
+        });
+        menu.classList.add('show');
+        const rect = menu.getBoundingClientRect();
+        const left = Math.max(6, Math.min(x, window.innerWidth - rect.width - 8));
+        const top = Math.max(6, Math.min(y, window.innerHeight - rect.height - 8));
+        menu.style.left = left + 'px';
+        menu.style.top = top + 'px';
+    }
+
+    function hideContextMenu() {
+        const menu = document.getElementById('ctx-menu');
+        if (menu) menu.classList.remove('show');
+    }
+
+    // 粘贴：截图 / 复制的图片 / 从资源管理器复制的文件，都能直接进输入框
+    function handlePasteFiles(e) {
+        try {
+            if (!currentSession) return;
+            const input = document.getElementById('user-input');
+            const active = document.activeElement;
+            if (active !== input && e.target !== input && !(input && input.contains(e.target))) return;
+            const dt = e.clipboardData;
+            if (!dt) return;
+            let files = [];
+            if (dt.items && dt.items.length) {
+                for (let i = 0; i < dt.items.length; i++) {
+                    const item = dt.items[i];
+                    if (item.kind === 'file') {
+                        const f = item.getAsFile();
+                        if (f) files.push(f);
+                    }
+                }
+            }
+            if (!files.length && dt.files && dt.files.length) files = Array.from(dt.files);
+            if (!files.length) return; // 纯文本还是走浏览器原生粘贴
+            e.preventDefault();
+            addFilesToPending(files);
+        } catch (err) {
+            console.warn('粘贴附件失败', err);
+        }
+    }
+
+    /* ================= 修复补丁：输入区启用态 / 模型扫描 / 推理等级 ================= */
+
+    // bug1：当前是否有可用会话，统一控制输入区
+    function setComposerEnabled(enabled) {
+        const input = document.getElementById('user-input');
+        const sendBtn = document.getElementById('btn-send');
+        const attachBtn = document.getElementById('btn-attach');
+        const attachFileBtn = document.getElementById('btn-attach-file');
+        const modelSel = document.getElementById('model-select');
+        const rateSel = document.getElementById('reasoning-select');
+        if (!input || !sendBtn) return;
+        input.disabled = !enabled;
+        sendBtn.disabled = !enabled || isGenerating;
+        if (attachBtn) attachBtn.disabled = !enabled;
+        if (attachFileBtn) attachFileBtn.disabled = !enabled;
+        if (modelSel) modelSel.disabled = !enabled;
+        if (rateSel) rateSel.disabled = !enabled;
+        input.placeholder = enabled
+            ? '输入消息... (Enter发送，Shift+Enter换行)'
+            : '请先在左侧选择或新建一个对话';
+    }
+
+    const FALLBACK_MODELS = ['deepseek-chat', 'deepseek-reasoner'];
+
+    function isReasoningModel(modelId) {
+        return /reason|think|r1|r2|o1|o3/i.test(String(modelId || ''));
+    }
+
+    function resolveModelName() {
+        if (selectedModel) return selectedModel;
+        return useThink ? 'deepseek-reasoner' : 'deepseek-chat';
+    }
+
+    // 「深度思考」按钮已移除：思考能力由模型本身 + 推理等级决定，不再有单独开关
+
+    function renderModelOptions(models) {
+        const sel = document.getElementById('model-select');
+        if (!sel) return;
+        const list = (models && models.length) ? models.slice() : FALLBACK_MODELS.slice();
+        sel.innerHTML = '';
+        list.forEach(id => {
+            const o = document.createElement('option');
+            o.value = id;
+            o.textContent = id;
+            sel.appendChild(o);
+        });
+        if (!selectedModel || list.indexOf(selectedModel) === -1) {
+            selectedModel = list.find(m => !isReasoningModel(m)) || list[0];
+        }
+        sel.value = selectedModel;
+        useThink = isReasoningModel(selectedModel);
+        localStorage.setItem('selectedModel', selectedModel);
+
+        const rateSel = document.getElementById('reasoning-select');
+        if (rateSel) {
+            rateSel.value = reasoningEffort;
+            rateSel.disabled = !currentSession;
+        }
+    }
+
+    function setSelectedModel(modelId) {
+        if (!modelId) return;
+        selectedModel = modelId;
+        localStorage.setItem('selectedModel', modelId);
+        useThink = isReasoningModel(modelId);
+        const sel = document.getElementById('model-select');
+        if (sel) {
+            if (!Array.prototype.some.call(sel.options, o => o.value === modelId)) {
+                const o = document.createElement('option');
+                o.value = modelId;
+                o.textContent = modelId;
+                sel.appendChild(o);
+            }
+            sel.value = modelId;
+        }
+        setComposerEnabled(!!currentSession);
+    }
+
+    // bug4：通过 GET /models 自动扫描可用模型，失败时回退到内置列表
+    async function scanModels(silent) {
+        const apiKey = localStorage.getItem('apiKey');
+        const sel = document.getElementById('model-select');
+        if (sel) sel.innerHTML = '<option value="">扫描中…</option>';
+        if (!apiKey) {
+            availableModels = FALLBACK_MODELS.slice();
+            renderModelOptions(availableModels);
+            if (!silent) showToast('请先在设置中填入 DeepSeek API Key');
+            return;
+        }
+        try {
+            const res = await fetch('https://api.deepseek.com/models', {
+                headers: { 'Authorization': 'Bearer ' + apiKey }
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const ids = (data.data || data.models || [])
+                .map(m => (typeof m === 'string' ? m : (m.id || m.name)))
+                .filter(Boolean);
+            if (!ids.length) throw new Error('返回的模型列表为空');
+            availableModels = ids;
+            localStorage.setItem('available_models', JSON.stringify(ids));
+            renderModelOptions(ids);
+            if (!silent) showToast('已扫描到 ' + ids.length + ' 个可用模型');
+        } catch (e) {
+            console.warn('模型扫描失败：', e);
+            let cached = [];
+            try { cached = JSON.parse(localStorage.getItem('available_models') || '[]'); } catch (_) {}
+            availableModels = (cached && cached.length) ? cached : FALLBACK_MODELS.slice();
+            renderModelOptions(availableModels);
+            if (!silent) showToast('模型扫描失败（' + e.message + '），已使用内置列表');
+        }
+    }
+
+    function initModelSelect() {
+        let cached = [];
+        try { cached = JSON.parse(localStorage.getItem('available_models') || '[]'); } catch (_) {}
+        availableModels = (cached && cached.length) ? cached : FALLBACK_MODELS.slice();
+        const rateSel = document.getElementById('reasoning-select');
+        if (rateSel) rateSel.value = reasoningEffort;
+        renderModelOptions(availableModels);
+        scanModels(true); // 后台刷新，不打扰用户
+    }
+
+    function setupEventListeners() {
+        document.getElementById('btn-settings').onclick = () => document.getElementById('settings-modal').classList.add('show');
+        document.getElementById('btn-load-dir').onclick = pickDirectory;
+        document.getElementById('btn-send').onclick = sendMessage;
+        document.getElementById('btn-cancel').onclick = cancelEdit;
+        document.getElementById('btn-turn-jump').onclick = toggleTurnJump;
+        document.getElementById('btn-toggle-sidebar').onclick = toggleSidebar;
+        
+        document.getElementById('user-input').onkeydown = (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+        };
+
+        document.getElementById('btn-open-search').onclick = () => {
+            document.getElementById('search-modal').classList.add('show');
+            document.getElementById('global-search-input').focus();
+            document.getElementById('search-results').innerHTML = '<div style="text-align: center; color: #888; padding: 20px;">输入关键词开始搜索</div>';
+            document.getElementById('global-search-input').value = '';
+        };
+        
+        let searchTimeout;
+        document.getElementById('global-search-input').oninput = () => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(performSearch, 500);
+        };
+
+        document.getElementById('api-key-input').onchange = (e) => {
+            localStorage.setItem('apiKey', e.target.value.trim());
+            showToast('API Key 已保存');
+            scanModels(true); // Key 变了，重新扫描可用模型
+        };
+
+        // 联网搜索来源与 Key
+        const spSel = document.getElementById('search-provider-select');
+        if (spSel) spSel.onchange = (e) => {
+            searchProvider = e.target.value;
+            localStorage.setItem('searchProvider', searchProvider);
+            showToast('搜索来源已切换：' + providerLabel());
+        };
+        const skInput = document.getElementById('search-key-input');
+        if (skInput) skInput.onchange = (e) => {
+            searchApiKey = e.target.value.trim();
+            localStorage.setItem('searchApiKey', searchApiKey);
+            showToast(searchApiKey ? '搜索 Key 已保存' : '搜索 Key 已清空');
+        };
+
+        // bug3 / bug4：模型选择 + 推理等级
+        document.getElementById('model-select').onchange = (e) => {
+            setSelectedModel(e.target.value);
+            showToast('已切换模型：' + resolveModelName());
+        };
+
+        document.getElementById('btn-refresh-models').onclick = () => scanModels(false);
+
+        document.getElementById('reasoning-select').onchange = (e) => {
+            reasoningEffort = e.target.value;
+            localStorage.setItem('reasoningEffort', reasoningEffort);
+            showToast('推理等级已设为：' + (e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent : reasoningEffort));
+        };
+
+        // ===== 附件库 / 作者介绍 / 粘贴 / 右键菜单 =====
+        const libBtn = document.getElementById('btn-library');
+        if (libBtn) libBtn.onclick = () => openLibrary('image');
+
+        const authorBtn = document.getElementById('btn-author');
+        if (authorBtn) authorBtn.onclick = () => document.getElementById('author-modal').classList.add('show');
+
+        const libPick = document.getElementById('btn-lib-pick');
+        if (libPick) libPick.onclick = pickLibraryDir;
+
+        const libImport = document.getElementById('btn-lib-import');
+        if (libImport) libImport.onclick = () => document.getElementById('lib-import-input').click();
+
+        const libRefresh = document.getElementById('btn-lib-refresh');
+        if (libRefresh) libRefresh.onclick = refreshLibrary;
+
+        const libImportInput = document.getElementById('lib-import-input');
+        if (libImportInput) libImportInput.onchange = async (e) => {
+            const files = Array.from(e.target.files);
+            e.target.value = '';
+            for (let i = 0; i < files.length; i++) {
+                const f = files[i];
+                const kind = (f.type || '').startsWith('image/') ? 'image' : 'file';
+                await addBlobToLibrary(f, f.name, kind);
+            }
+            await refreshLibrary();
+        };
+
+        document.addEventListener('paste', handlePasteFiles);
+        document.addEventListener('click', hideContextMenu);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContextMenu(); });
+        window.addEventListener('resize', hideContextMenu);
+        window.addEventListener('scroll', hideContextMenu, true);
+
+        // 点弹窗遮罩关闭
+        document.querySelectorAll('.modal').forEach(m => {
+            m.addEventListener('mousedown', (e) => {
+                if (e.target !== m) return;
+                if (m.id === 'library-modal') closeLibrary();
+                else m.classList.remove('show');
+            });
+        });
+
+        document.addEventListener('click', (e) => {
+            closeAllDropdowns();
+            const panel = document.getElementById('turn-jump-panel');
+            if(panel && !panel.contains(e.target) && e.target.id !== 'btn-turn-jump') {
+                panel.classList.remove('show');
+            }
+        });
+    }
+
+    function switchTab(tabId, event) {
+        document.querySelectorAll('.modal-sidebar button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.modal-tab').forEach(t => t.classList.remove('active'));
+        if(event) event.target.classList.add('active');
+        document.getElementById(`tab-${tabId}`).classList.add('active');
+    }
+
+    function setTheme(theme, event) {
+        localStorage.setItem('theme', theme);
+        if (theme === 'system') {
+            document.body.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        } else {
+            document.body.dataset.theme = theme;
+        }
+        document.querySelectorAll('.theme-btn').forEach(btn => btn.classList.remove('active'));
+        if(event) event.target.classList.add('active');
+    }
+
+    function loadSettings() {
+        const theme = localStorage.getItem('theme') || 'light';
+        if (theme === 'system') {
+            document.body.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        } else {
+            document.body.dataset.theme = theme;
+        }
+        document.getElementById('api-key-input').value = localStorage.getItem('apiKey') || '';
+        const spSel = document.getElementById('search-provider-select');
+        if (spSel) spSel.value = searchProvider;
+        const skInput = document.getElementById('search-key-input');
+        if (skInput) skInput.value = localStorage.getItem('searchApiKey') || '';
+    }
+
+    function escapeHTML(str) {
+        return str.replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+    }
+
+    function formatMarkdown(text) {
+        if (!text) return '';
+        let html = escapeHTML(text);
+        html = html.replace(/```([\s\S]*?)```/g, '<pre style="background:rgba(0,0,0,0.1); padding:10px; border-radius:4px; overflow-x:auto;"><code>$1</code></pre>');
+        html = html.replace(/`(.*?)`/g, '<code style="background:rgba(0,0,0,0.1); padding:2px 4px; border-radius:4px;">$1</code>');
+        html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(/\n/g, '<br>');
+        return html;
+    }
+
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.innerText = msg;
+        toast.style.display = 'block';
+        setTimeout(() => toast.style.display = 'none', 3000);
+    }
+</script>
+</body>
+</html>
