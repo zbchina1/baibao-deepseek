@@ -4,3 +4,6 @@
 新建文件夹一:chat【在deepseek官网导出所有会话，导出的会话是zip文件，复制zip里面的chat_sessions到chat文件夹。
 新建文件夹二:attachmentLibrary【打开后，里面有image文件夹和attachment文件夹】
 文件三:index.html【在我这下载的】
+
+
+记住!比较穷的一定要把推理等级调到最低!这样一句话不到一分钱,是”低“等级，不是那个关闭思考
